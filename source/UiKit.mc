@@ -120,9 +120,10 @@ class UiKit {
 
     //! Centered header with measured fit. Tries [icon + title + dot +
     //! suffix] down to [title + suffix]; everything at FONT_XTINY (the
-    //! smallest font on the device).
+    //! smallest font on the device). Pass dot=false for headers like
+    //! "NOTES (3)" that read better without the separator bullet.
     //! @return the height consumed (one line of XTINY).
-    static function headerFit(dc, cx, y, title, suffix, suffixColor) as Number {
+    static function headerFit(dc, cx, y, title, suffix, suffixColor, dot as Boolean) as Number {
         var font = Graphics.FONT_XTINY;
         var fh = dc.getFontHeight(font);
         var titleW = dc.getTextWidthInPixels(title, font);
@@ -135,7 +136,7 @@ class UiKit {
         var dotW = 8 + 10;
         for (var m = 0; m < 4; m++) {
             var w = (useIcon[m] ? iconW : 0) + titleW;
-            if (suffix != null && useDot[m]) {
+            if (suffix != null && useDot[m] && dot) {
                 w += dotW;
             }
             w += suffixW;
@@ -147,7 +148,7 @@ class UiKit {
                 }
                 text(dc, x, y, font, title, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
                 x += titleW;
-                if (suffix != null && useDot[m]) {
+                if (suffix != null && useDot[m] && dot) {
                     x += 8;
                     dc.setFill(opaque(Palette.TEXT_DIM));
                     dc.fillCircle(x, y + fh / 2 - 1, 2);

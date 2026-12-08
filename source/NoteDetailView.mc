@@ -128,7 +128,7 @@ class NoteDetailView extends WatchUi.View {
             return;
         }
 
-        UiKit.headerFit(dc, cx, 30, UiKit.str(Rez.Strings.DetailTitle), null, Palette.TEXT);
+        UiKit.headerFit(dc, cx, 30, UiKit.str(Rez.Strings.DetailTitle), null, Palette.TEXT, false);
 
         var note = NoteStore.getNote(mIndex);
         var stamp = Lang.format(UiKit.str(Rez.Strings.SavedFmt), [NoteStore.formatStamp(note.mTime)]);

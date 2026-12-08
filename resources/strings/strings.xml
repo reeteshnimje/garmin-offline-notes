@@ -7,7 +7,7 @@
     <string id="BtnNewNote">NEW NOTE</string>
     <string id="EmptyTitle">No notes yet</string>
     <string id="EmptyHint">Tap NEW NOTE or press START</string>
-    <string id="CountFmt">$1$ SAVED</string>
+    <string id="CountFmt">($1$)</string>
 
     <!-- Create note -->
     <string id="CreateTitle">NEW NOTE</string>

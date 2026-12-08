@@ -173,7 +173,7 @@ class NotesListView extends WatchUi.View {
         clampTop();
 
         var countStr = Lang.format(UiKit.str(Rez.Strings.CountFmt), [count]);
-        UiKit.headerFit(dc, cx, 30, UiKit.str(Rez.Strings.ListTitle), countStr, Palette.TEXT_DIM);
+        UiKit.headerFit(dc, cx, 30, UiKit.str(Rez.Strings.ListTitle), countStr, Palette.TEXT_DIM, false);
 
         drawNewNoteCta(dc, cx);
         drawRows(dc, cx, count);
@@ -259,7 +259,7 @@ class NotesListView extends WatchUi.View {
     }
 
     private function drawEmpty(dc, cx) as Void {
-        UiKit.headerFit(dc, cx, 30, UiKit.str(Rez.Strings.ListTitle), null, Palette.TEXT_DIM);
+        UiKit.headerFit(dc, cx, 30, UiKit.str(Rez.Strings.ListTitle), null, Palette.TEXT_DIM, false);
         UiKit.textCentered(dc, cx, 110, Graphics.FONT_TINY, UiKit.str(Rez.Strings.EmptyTitle), Palette.TEXT);
         var lines = UiKit.wrapLines(dc, UiKit.str(Rez.Strings.EmptyHint), Graphics.FONT_XTINY, UiKit.availW(dc, 190, 16));
         var fh = dc.getFontHeight(Graphics.FONT_XTINY);

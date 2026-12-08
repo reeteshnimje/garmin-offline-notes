@@ -289,7 +289,7 @@ class CreateNoteView extends WatchUi.View {
         if (mFeedback != null) {
             UiKit.textCentered(dc, cx, 30, Graphics.FONT_XTINY, mFeedback, Palette.AMBER);
         } else {
-            UiKit.headerFit(dc, cx, 30, UiKit.str(Rez.Strings.CreateTitle), counterStr, counterColor);
+            UiKit.headerFit(dc, cx, 30, UiKit.str(Rez.Strings.CreateTitle), counterStr, counterColor, true);
         }
 
         // Text box card (y 68..118).
