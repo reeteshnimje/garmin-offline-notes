@@ -105,7 +105,22 @@ then: `Monkey C: Build for Device` / `Monkey C: Start Test Device` (F5) with
 
 Covers storage round-trips (add newest-first, delete-by-index, parallel-array
 integrity), the keyboard model (labels ↔ character sets), timestamp
-formatting, and the text utils (`trim`, `splitWords`).
+formatting, tap/hit-rect routing, the 140-char cap, and the text utils
+(`trim`, `splitWords`).
+
+### Simulator touch input (important!)
+
+By default the Connect IQ **simulator** maps mouse clicks to the SELECT
+button — `onTap` never fires and the app behaves as if you pressed START.
+This is a simulator setting, not an app bug; on a real FR265 touch works
+natively. Enable it once via the simulator's "Toggle Touch Screen" menu
+item, or persist it from the shell:
+
+```bash
+defaults write com.garmin.connectiq.simulator TouchScreenEnabled -bool true
+```
+
+(Restart the simulator after changing the default.)
 
 ## Limitations & ideas
 
