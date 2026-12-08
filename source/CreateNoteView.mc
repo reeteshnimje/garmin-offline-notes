@@ -5,14 +5,16 @@ import Toybox.WatchUi;
 
 //! Create view (Create): two-step text entry built for the circular display.
 //!
-//!   Step 1 — 4x2 grid of character groups + bottom utility bar (DEL / SPACE).
-//!            The green inline save check lives on the right edge of the text
-//!            box, so saving is always one tap away.
-//!   Step 2 — expanded character view for the active group; tapping a
-//!            character appends it and returns to step 1.
+//!   Step 1 — "TAP 1: CHOOSE GROUP": 4x2 grid of accent-colored character
+//!            groups + DEL / SPACE utility bar. The green inline ✓ SAVE
+//!            button sits inside the right end of the text box card.
+//!   Step 2 — "TAP 2: SELECT LETTER (Q - T)": the expanded characters of the
+//!            active group as large pills (2/2/1 for five chars, 2/2 for
+//!            four, 3/3/3 for the symbol group); tapping a character appends
+//!            it and returns to step 1.
 //!
-//! Both steps share the NEW NOTE header with a live character counter and the
-//! auto-scrolling text box with a blinking cursor.
+//! Both steps share the NEW NOTE header with a live character counter and
+//! the auto-scrolling text box with a blinking cursor.
 class CreateNoteView extends WatchUi.View {
     static const MAX_CHARS = 140;
 
@@ -133,7 +135,7 @@ class CreateNoteView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    private function openGroup(g) {
+    private function openGroup(g) as Void {
         mGroup = g;
         mCursor = 0;
         mStep = STEP_CHARS;
@@ -141,17 +143,17 @@ class CreateNoteView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    private function backToGroups() {
+    private function backToGroups() as Void {
         mStep = STEP_GROUPS;
         mCursor = mGroup;
         mCursorOn = true;
         WatchUi.requestUpdate();
     }
 
-    private function appendGroupChar(ci) {
+    private function appendGroupChar(ci) as Void {
         var chars = KeyGroups.chars(mGroup) as Array;
         if (ci >= 0 && ci < chars.size()) {
-            appendText(chars[ci]);
+            appendText(chars[ci] as String);
         }
         backToGroups();
     }
@@ -166,7 +168,7 @@ class CreateNoteView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    private function deleteLast() {
+    private function deleteLast() as Void {
         var len = mText.length();
         if (len == 0) {
             return;
@@ -177,7 +179,7 @@ class CreateNoteView extends WatchUi.View {
     }
 
     //! Remove the trailing word (and any trailing spaces) in one tap-hold.
-    private function deleteWord() {
+    private function deleteWord() as Void {
         var len = mText.length();
         if (len == 0) {
             return;
@@ -210,7 +212,7 @@ class CreateNoteView extends WatchUi.View {
         WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
     }
 
-    function onUpdate(dc) {
+    function onUpdate(dc) as Void {
         var w = dc.getWidth();
         var h = dc.getHeight();
         var cx = w / 2;
@@ -219,7 +221,7 @@ class CreateNoteView extends WatchUi.View {
         dc.setFill(Palette.BG);
         dc.fillRectangle(0, 0, w, h);
 
-        drawEditorTop(dc, cx);
+        drawEditorTop(dc, cx, mStep == STEP_GROUPS);
         if (mStep == STEP_GROUPS) {
             drawGroups(dc, cx);
         } else {
@@ -227,45 +229,53 @@ class CreateNoteView extends WatchUi.View {
         }
     }
 
-    //! Shared top area: header (title + live counter / feedback) and the text
-    //! box with inline green save check on the right edge.
-    private function drawEditorTop(dc, cx) {
+    //! Shared top area: header (doc icon + NEW NOTE • counter / feedback) and
+    //! the text box card with blinking cursor. The green inline ✓ SAVE button
+    //! lives inside the right end of the box (step 1 only, per the design).
+    private function drawEditorTop(dc, cx, withSave as Boolean) as Void {
         var counterStr = Lang.format(UiKit.str(Rez.Strings.CounterFmt), [mText.length(), MAX_CHARS]);
-
-        if (mFeedback != null) {
-            UiKit.textCentered(dc, cx, 44, Graphics.FONT_SMALL, mFeedback, Palette.AMBER);
-        } else {
-            var title = UiKit.str(Rez.Strings.CreateTitle);
-            var titleW = dc.getTextWidthInPixels(title, Graphics.FONT_SMALL);
-            var counterW = dc.getTextWidthInPixels(counterStr, Graphics.FONT_SMALL);
-            var span = titleW + 18 + counterW;
-            var leftX = cx - span / 2;
-            var rightX = leftX + span;
-            UiKit.text(dc, leftX, 44, Graphics.FONT_SMALL, title, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
-            var counterColor = (mText.length() >= MAX_CHARS - 10) ? Palette.AMBER : Palette.TEXT_DIM;
-            UiKit.text(dc, rightX, 44, Graphics.FONT_SMALL, counterStr, Graphics.TEXT_JUSTIFY_RIGHT, counterColor);
+        var counterColor = Palette.TEXT_DIM;
+        if (mText.length() >= MAX_CHARS) {
+            counterColor = Palette.RED;
+        } else if (mText.length() >= MAX_CHARS - 10) {
+            counterColor = Palette.AMBER;
         }
 
-        var boxY = 92;
-        var boxH = 56;
+        if (mFeedback != null) {
+            UiKit.textCentered(dc, cx, 40, Graphics.FONT_SMALL, mFeedback, Palette.AMBER);
+        } else {
+            UiKit.header(dc, cx, 38, UiKit.str(Rez.Strings.CreateTitle), counterStr, counterColor);
+        }
+
+        // Text box card.
+        var boxY = 90;
+        var boxH = 54;
         var boxW = 300;
         var boxX = cx - boxW / 2;
-        UiKit.pill(dc, boxX, boxY, boxW, boxH, Palette.SURFACE, Palette.BORDER);
+        UiKit.card(dc, boxX, boxY, boxW, boxH, Palette.CARD, Palette.BORDER);
 
-        // Green inline save button attached to the right edge of the box.
-        var btnR = 24;
-        var btnX = boxX + boxW - btnR / 2;
-        var btnY = boxY + boxH / 2;
-        dc.setFill(Palette.GREEN);
-        dc.fillCircle(btnX, btnY, btnR);
-        UiKit.checkMark(dc, btnX, btnY, 22, Palette.TEXT);
-        addHit(btnX - btnR, btnY - btnR, btnR * 2, btnR * 2, :save, 0);
+        var textR = boxX + boxW - 14;
+        if (withSave) {
+            var sw = 92;
+            var sh = 38;
+            var sx = boxX + boxW - sw - 8;
+            var sy = boxY + (boxH - sh) / 2;
+            UiKit.pill(dc, sx, sy, sw, sh, Palette.GREEN_FILL, Palette.GREEN);
+            var saveLabel = UiKit.str(Rez.Strings.BtnSave);
+            var saveW = dc.getTextWidthInPixels(saveLabel, Graphics.FONT_TINY);
+            var ux = sx + (sw - (14 + 4 + saveW)) / 2;
+            var ucy = sy + sh / 2;
+            UiKit.checkMark(dc, ux + 7, ucy, 12, Palette.GREEN);
+            UiKit.text(dc, ux + 18, UiKit.labelY(sy, sh, dc, Graphics.FONT_TINY), Graphics.FONT_TINY, saveLabel, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
+            addHit(sx, sy, sw, sh, :save, 0);
+            textR = sx - 10;
+        }
 
         // Text with a blinking cursor, auto-scrolled to keep the tail visible.
         var font = Graphics.FONT_MEDIUM;
         var fontH = dc.getFontHeight(font);
-        var textL = boxX + 16;
-        var innerW = (btnX - btnR - 10) - textL;
+        var textL = boxX + 14;
+        var innerW = textR - textL;
         var cursorStr = mCursorOn ? "|" : " ";
         var shown = mText;
         var prefix = "";
@@ -277,12 +287,14 @@ class CreateNoteView extends WatchUi.View {
         UiKit.text(dc, textL, textY, font, prefix + shown + cursorStr, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
     }
 
-    //! Step 1: 4x2 group grid + DEL / SPACE utility bar.
-    private function drawGroups(dc, cx) {
-        var pillH = 38;
-        var gap = 5;
-        var top = 168;
-        var colGap = 20;
+    //! Step 1: "TAP 1: CHOOSE GROUP", 4x2 accent grid, DEL / SPACE bar.
+    private function drawGroups(dc, cx) as Void {
+        UiKit.textCentered(dc, cx, 156, Graphics.FONT_TINY, UiKit.str(Rez.Strings.Tap1Prompt), Palette.CYAN);
+
+        var pillH = 36;
+        var gap = 7;
+        var top = 180;
+        var colGap = 14;
         for (var g = 0; g < KeyGroups.size(); g++) {
             var row = (g >= 6) ? 3 : (g >= 4) ? 2 : (g >= 2) ? 1 : 0;
             var col = g % 2;
@@ -290,109 +302,123 @@ class CreateNoteView extends WatchUi.View {
             var center = y + pillH / 2;
             var half = UiKit.chordHalf(dc, center) - 4;
             var avail = half * 2 - colGap;
-            var pillW = 170;
+            var pillW = 150;
             if (pillW * 2 > avail) {
                 pillW = avail / 2;
             }
             var x = (col == 0) ? cx - pillW - colGap / 2 : cx + colGap / 2;
             var accent = KeyGroups.rowAccent(row);
             var sel = (g == mCursor);
-            var fill = sel ? Palette.SURFACE_HI : Palette.SURFACE;
-            var border = sel ? accent : Palette.BORDER;
-            var labelColor = sel ? accent : Palette.TEXT_DIM;
-            UiKit.pill(dc, x, y, pillW, pillH, fill, border);
-            UiKit.textCentered(dc, x + pillW / 2, UiKit.labelY(y, pillH, dc, Graphics.FONT_SMALL), Graphics.FONT_SMALL, KeyGroups.label(g), labelColor);
+            var fill = sel ? Palette.CARD_HI : Palette.CARD;
+            var border = sel ? Palette.CYAN : accent;
+            if (sel) {
+                UiKit.glowPill(dc, x, y, pillW, pillH, fill, border, Palette.CYAN_GLOW);
+            } else {
+                UiKit.pill(dc, x, y, pillW, pillH, fill, border);
+            }
+            UiKit.textCentered(dc, x + pillW / 2, UiKit.labelY(y, pillH, dc, Graphics.FONT_SMALL), Graphics.FONT_SMALL, KeyGroups.label(g), Palette.TEXT);
             addHit(x, y, pillW, pillH, :group, g);
         }
         drawUtilityBar(dc, cx);
     }
 
-    private function drawUtilityBar(dc, cx) {
-        var pillH = 40;
-        var y = 344;
+    private function drawUtilityBar(dc, cx) as Void {
+        var pillH = 36;
+        var y = 352;
         var center = y + pillH / 2;
         var half = UiKit.chordHalf(dc, center) - 4;
         var avail = half * 2 - 10;
-        var delW = 74;
-        var spaceW = 98;
+        var delW = 86;
+        var spaceW = 102;
         if (delW + spaceW > avail) {
-            delW = avail * 74 / 172;
-            spaceW = avail * 98 / 172;
+            var innerAvail = avail - 10;
+            delW = innerAvail * 86 / 188;
+            spaceW = innerAvail * 102 / 188;
         }
         var delX = cx - delW - 5;
         var spaceX = cx + 5;
 
-        UiKit.pill(dc, delX, y, delW, pillH, Palette.SURFACE, Palette.BORDER);
-        UiKit.textCentered(dc, delX + delW / 2, UiKit.labelY(y, pillH, dc, Graphics.FONT_SMALL), Graphics.FONT_SMALL, UiKit.str(Rez.Strings.BtnDel), Palette.TEXT);
+        // DEL: circle-X icon + label.
+        UiKit.pill(dc, delX, y, delW, pillH, Palette.CARD, Palette.BORDER);
+        var delLabel = UiKit.str(Rez.Strings.BtnDel);
+        var delTextW = dc.getTextWidthInPixels(delLabel, Graphics.FONT_TINY);
+        var dx0 = delX + (delW - (16 + 5 + delTextW)) / 2;
+        var dcy = y + pillH / 2;
+        UiKit.circleXIcon(dc, dx0 + 8, dcy, 7, Palette.TEXT);
+        UiKit.text(dc, dx0 + 21, UiKit.labelY(y, pillH, dc, Graphics.FONT_TINY), Graphics.FONT_TINY, delLabel, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
         addHit(delX, y, delW, pillH, :del, 0);
 
-        UiKit.pill(dc, spaceX, y, spaceW, pillH, Palette.SURFACE, Palette.BORDER);
-        UiKit.textCentered(dc, spaceX + spaceW / 2, UiKit.labelY(y, pillH, dc, Graphics.FONT_SMALL), Graphics.FONT_SMALL, UiKit.str(Rez.Strings.BtnSpace), Palette.TEXT);
+        // SPACE: label + spacebar glyph.
+        UiKit.pill(dc, spaceX, y, spaceW, pillH, Palette.CARD, Palette.BORDER);
+        var spaceLabel = UiKit.str(Rez.Strings.BtnSpace);
+        var spaceTextW = dc.getTextWidthInPixels(spaceLabel, Graphics.FONT_TINY);
+        var sx0 = spaceX + (spaceW - (spaceTextW + 5 + 16)) / 2;
+        UiKit.text(dc, sx0, UiKit.labelY(y, pillH, dc, Graphics.FONT_TINY), Graphics.FONT_TINY, spaceLabel, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
+        UiKit.spaceBarIcon(dc, sx0 + spaceTextW + 13, dcy, Palette.TEXT);
         addHit(spaceX, y, spaceW, pillH, :space, 0);
     }
 
-    //! Step 2: expanded character view for the active group.
-    private function drawChars(dc, cx) {
+    //! Step 2: "TAP 2: SELECT LETTER (Q - T)" + expanded character pills.
+    private function drawChars(dc, cx) as Void {
         var chars = KeyGroups.chars(mGroup) as Array;
-        var accent = KeyGroups.rowAccent((mGroup >= 6) ? 3 : (mGroup >= 4) ? 2 : (mGroup >= 2) ? 1 : 0);
         var n = chars.size();
-        var rows = (n > 6) ? 3 : (n > 3) ? 2 : 1;
-        var pillH = (rows == 3) ? 50 : 64;
-        var gap = (rows == 3) ? 6 : 10;
-        var top = (rows == 3) ? 182 : 186;
-        var font = (rows == 3) ? Graphics.FONT_MEDIUM : Graphics.FONT_LARGE;
 
-        // Label for the active group.
-        var label = KeyGroups.label(mGroup);
-        var labelW = dc.getTextWidthInPixels(label, Graphics.FONT_SMALL);
-        var unitW = 14 + 6 + labelW;
-        var startX = cx - unitW / 2;
-        UiKit.leftArrow(dc, startX + 7, 154 + dc.getFontHeight(Graphics.FONT_SMALL) / 2);
-        UiKit.text(dc, startX + 20, 154, Graphics.FONT_SMALL, label, Graphics.TEXT_JUSTIFY_LEFT, accent);
+        var prompt = Lang.format(UiKit.str(Rez.Strings.Tap2Fmt), [KeyGroups.typeLabel(mGroup), KeyGroups.label(mGroup)]);
+        UiKit.textCentered(dc, cx, 156, Graphics.FONT_TINY, prompt, Palette.CYAN);
 
-        for (var r = 0; r < rows; r++) {
-            var inRow = n - r * 3;
-            if (inRow > 3) {
-                inRow = 3;
+        var perRow = (n <= 5) ? 2 : 3;
+        var rowCount = (n + perRow - 1) / perRow;
+        var pillH = (perRow == 2) ? ((rowCount == 3) ? 50 : 62) : 48;
+        var gap = (pillH == 62) ? 10 : 6;
+        var top = 180;
+        var colGap = 12;
+
+        var font = Graphics.FONT_LARGE;
+        if (dc.getFontHeight(font) > pillH - 10) {
+            font = Graphics.FONT_MEDIUM;
+        }
+
+        for (var r = 0; r < rowCount; r++) {
+            var inRow = n - r * perRow;
+            if (inRow > perRow) {
+                inRow = perRow;
             }
             var y = top + r * (pillH + gap);
             var center = y + pillH / 2;
             var half = UiKit.chordHalf(dc, center) - 4;
-            var avail = half * 2 - 16;
-            var pw = 110;
-            if (pw * inRow + (inRow - 1) * gap > avail) {
-                pw = (avail - (inRow - 1) * gap) / inRow;
+            var avail = half * 2 - colGap;
+            var pw = (perRow == 2) ? 150 : 96;
+            if (pw * inRow + (inRow - 1) * colGap > avail) {
+                pw = (avail - (inRow - 1) * colGap) / inRow;
             }
-            var rowW = inRow * pw + (inRow - 1) * gap;
+            if (inRow == 1) {
+                pw = (avail < 170) ? avail : 170;
+            }
+            var rowW = inRow * pw + (inRow - 1) * colGap;
             var x0 = cx - rowW / 2;
             for (var c = 0; c < inRow; c++) {
-                var idx = r * 3 + c;
-                var x = x0 + c * (pw + gap);
+                var idx = r * perRow + c;
+                var x = x0 + c * (pw + colGap);
                 var sel = (idx == mCursor);
-                var fill = sel ? Palette.SURFACE_HI : Palette.SURFACE;
-                var border = sel ? accent : Palette.BORDER;
-                var labelColor = sel ? Palette.TEXT : Palette.TEXT_DIM;
-                UiKit.pill(dc, x, y, pw, pillH, fill, border);
-                UiKit.textCentered(dc, x + pw / 2, UiKit.labelY(y, pillH, dc, font), font, chars[idx], labelColor);
+                if (sel) {
+                    UiKit.glowPill(dc, x, y, pw, pillH, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
+                } else {
+                    UiKit.pill(dc, x, y, pw, pillH, Palette.CARD, Palette.BORDER);
+                }
+                UiKit.textCentered(dc, x + pw / 2, UiKit.labelY(y, pillH, dc, font), font, chars[idx] as String, Palette.TEXT);
                 addHit(x, y, pw, pillH, :char, idx);
             }
         }
 
-        // "← Groups" back button at the bottom.
+        // "← Back to Groups" pill at the bottom.
         var by = 352;
         var bh = 38;
-        var bw = 140;
+        var bw = 190;
         var halfB = UiKit.chordHalf(dc, by + bh / 2) - 4;
         if (bw > halfB * 2) {
             bw = halfB * 2;
         }
-        UiKit.pill(dc, cx - bw / 2, by, bw, bh, Palette.SURFACE, Palette.BORDER);
-        var backLabel = UiKit.str(Rez.Strings.BtnGroups);
-        var backW = dc.getTextWidthInPixels(backLabel, Graphics.FONT_SMALL);
-        var backUnit = 14 + 6 + backW;
-        var backX = cx - backUnit / 2;
-        UiKit.leftArrow(dc, backX + 7, by + bh / 2);
-        UiKit.text(dc, backX + 20, UiKit.labelY(by, bh, dc, Graphics.FONT_SMALL), Graphics.FONT_SMALL, backLabel, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT_DIM);
+        UiKit.backPill(dc, cx, by, bw, bh, UiKit.str(Rez.Strings.BtnGroups));
         addHit(cx - bw / 2, by, bw, bh, :groups, 0);
     }
 }

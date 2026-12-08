@@ -33,17 +33,28 @@ class KeyGroups {
         return entry[1] as Array;
     }
 
-    //! Accent color for a grid row (numbers warm, letters cool).
+    //! Accent color for a grid row (amber digits, blue/teal/violet letters).
     static function rowAccent(row) {
         if (row == 0) {
             return Palette.AMBER;
         }
         if (row == 1) {
-            return Palette.TEAL;
+            return Palette.BLUE;
         }
         if (row == 2) {
-            return Palette.INDIGO;
+            return Palette.TEAL;
         }
         return Palette.VIOLET;
+    }
+
+    //! Noun for the expanded view prompt: DIGIT / LETTER / SYMBOL.
+    static function typeLabel(g) as String {
+        if (g <= 1) {
+            return "DIGIT";
+        }
+        if (g == 7) {
+            return "SYMBOL";
+        }
+        return "LETTER";
     }
 }

@@ -4,15 +4,18 @@
 
     <!-- Notes list -->
     <string id="ListTitle">NOTES</string>
-    <string id="BtnNewNote">+ New Note</string>
+    <string id="BtnNewNote">NEW NOTE</string>
     <string id="EmptyTitle">No notes yet</string>
-    <string id="EmptyHint">Tap + New Note or press START</string>
+    <string id="EmptyHint">Tap NEW NOTE or press START</string>
     <string id="CountFmt">$1$ SAVED</string>
 
     <!-- Create note -->
     <string id="CreateTitle">NEW NOTE</string>
     <string id="CounterFmt">$1$ / $2$</string>
-    <string id="BtnGroups">Groups</string>
+    <string id="Tap1Prompt">TAP 1: CHOOSE GROUP</string>
+    <string id="Tap2Fmt">TAP 2: SELECT $1$ ($2$)</string>
+    <string id="BtnGroups">Back to Groups</string>
+    <string id="BtnSave">SAVE</string>
     <string id="BtnSpace">SPACE</string>
     <string id="BtnDel">DEL</string>
 
@@ -22,8 +25,10 @@
     <string id="MsgFull">Storage full</string>
 
     <!-- Note detail -->
-    <string id="DetailTitle">NOTE</string>
-    <string id="BtnDelete">DELETE</string>
+    <string id="DetailTitle">NOTE DETAIL</string>
+    <string id="SavedFmt">Saved: $1$</string>
+    <string id="BtnDelete">DELETE NOTE</string>
+    <string id="BtnBackNotes">Back to Notes</string>
     <string id="ConfirmTitle">Delete this note?</string>
     <string id="BtnYes">YES</string>
     <string id="BtnNo">NO</string>

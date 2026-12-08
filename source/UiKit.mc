@@ -7,9 +7,13 @@ import Toybox.WatchUi;
 //! Every row/column is positioned from dc dimensions using chord math
 //! (half-width of the circle at a given y), so controls sit comfortably
 //! inside the circular safe area instead of a rectangular bounding box.
+//! Also hosts the small vector icon set (document, plus, trash, ...) so no
+//! bitmap glyphs are needed.
 class UiKit {
     //! Inset kept clear of the circular bezel (generous safe margin).
     static const BEZEL_INSET = 18;
+    //! Corner radius for card-style rounded rectangles.
+    static const CARD_RADIUS = 14;
 
     //! Half-width of the usable chord at vertical position y, or 0 when the
     //! row falls outside the safe circle.
@@ -23,13 +27,30 @@ class UiKit {
         return Math.sqrt(d);
     }
 
-    //! Rounded pill control: fill + border, fully rounded ends.
+    //! Stadium pill: fill + border, fully rounded ends.
     static function pill(dc, x, y, w, h, fill, stroke) {
         var r = h / 2;
         dc.setFill(fill);
         dc.setStroke(stroke);
         dc.fillRoundedRectangle(x, y, w, h, r);
         dc.drawRoundedRectangle(x, y, w, h, r);
+    }
+
+    //! Stadium pill with a soft outer glow (dark tint halo) for primary
+    //! actions: cyan CTAs, selection highlight, delete.
+    static function glowPill(dc, x, y, w, h, fill, stroke, glowFill) {
+        var r = h / 2;
+        dc.setFill(glowFill);
+        dc.fillRoundedRectangle(x - 3, y - 3, w + 6, h + 6, r + 3);
+        pill(dc, x, y, w, h, fill, stroke);
+    }
+
+    //! Card-style rounded rectangle (fixed radius, like the note rows).
+    static function card(dc, x, y, w, h, fill, stroke) {
+        dc.setFill(fill);
+        dc.setStroke(stroke);
+        dc.fillRoundedRectangle(x, y, w, h, CARD_RADIUS);
+        dc.drawRoundedRectangle(x, y, w, h, CARD_RADIUS);
     }
 
     static function text(dc, x, y, font, str, justify, color) {
@@ -45,6 +66,137 @@ class UiKit {
     static function labelY(y, h, dc, font) {
         return y + (h - dc.getFontHeight(font)) / 2;
     }
+
+    //! Centered header: document icon + title [ + bullet + suffix ].
+    //! All on one baseline, centered as a unit around cx.
+    static function header(dc, cx, y, title, suffix, suffixColor) {
+        var font = Graphics.FONT_SMALL;
+        var fh = dc.getFontHeight(font);
+        var titleW = dc.getTextWidthInPixels(title, font);
+        var iconS = 15;
+        var gap = 6;
+        var suffixW = (suffix == null) ? 0 : dc.getTextWidthInPixels(suffix, font);
+        var dotW = (suffix == null) ? 0 : 20;
+        var total = iconS + gap + titleW + dotW + suffixW;
+        var x = cx - total / 2;
+        docIcon(dc, x, y + (fh - iconS - 2) / 2, iconS);
+        x += iconS + gap;
+        text(dc, x, y, font, title, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
+        x += titleW;
+        if (suffix != null) {
+            x += 9;
+            dc.setFill(Palette.TEXT_DIM);
+            dc.fillCircle(x, y + fh / 2 - 1, 2);
+            x += 11;
+            text(dc, x, y, font, suffix, Graphics.TEXT_JUSTIFY_LEFT, suffixColor);
+        }
+    }
+
+    //! Capsule "back" pill: left arrow + label (detail + create step 2).
+    static function backPill(dc, cx, y, w, h, label) {
+        pill(dc, cx - w / 2, y, w, h, Palette.CARD, Palette.BORDER);
+        var labelW = dc.getTextWidthInPixels(label, Graphics.FONT_TINY);
+        var unit = 18 + 5 + labelW;
+        var x0 = cx - unit / 2;
+        var cy = y + h / 2;
+        leftArrow(dc, x0 + 9, cy, Palette.TEXT);
+        text(dc, x0 + 18 + 5, labelY(y, h, dc, Graphics.FONT_TINY), Graphics.FONT_TINY, label, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
+    }
+
+    // ------------------------------------------------------------------
+    // Vector icons
+    // ------------------------------------------------------------------
+
+    //! Small filled document icon with a folded corner and text lines.
+    static function docIcon(dc, x, y, s) {
+        dc.setFill(Palette.ICON);
+        dc.fillRoundedRectangle(x, y, s, s + 2, 2);
+        var f = s * 0.38;
+        dc.setFill(Palette.BG);
+        dc.fillPolygon([[x + s - f, y], [x + s, y], [x + s, y + f]]);
+        dc.setFill(Palette.ICON_FOLD);
+        dc.fillPolygon([[x + s - f, y], [x + s, y + f], [x + s - f, y + f]]);
+        dc.setFill(Palette.BG);
+        var h = s + 2;
+        dc.fillRectangle(x + 3, y + h * 55 / 100, s - 6, 2);
+        dc.fillRectangle(x + 3, y + h * 74 / 100, s - 6, 2);
+    }
+
+    //! Plus sign (for the NEW NOTE action).
+    static function plusIcon(dc, cx, cy, size, color) {
+        var a = size / 2;
+        dc.setStroke(color);
+        dc.setPenWidth(3);
+        dc.drawLine(cx - a, cy, cx + a, cy);
+        dc.drawLine(cx, cy - a, cx, cy + a);
+        dc.setPenWidth(1);
+    }
+
+    //! Vector checkmark — drawn with strokes so no font glyph is needed.
+    static function checkMark(dc, cx, cy, size, color) {
+        var a = size / 3;
+        dc.setStroke(color);
+        dc.setPenWidth(4);
+        dc.drawLine(cx - a, cy, cx - a / 3, cy + a);
+        dc.drawLine(cx - a / 3, cy + a, cx + a, cy - a);
+        dc.setPenWidth(1);
+    }
+
+    //! Trash can (delete action).
+    static function trashIcon(dc, cx, cy, size, color) {
+        var w = size / 2;
+        dc.setStroke(color);
+        dc.setPenWidth(2);
+        dc.drawLine(cx - w - 1, cy - size * 28 / 100, cx + w + 1, cy - size * 28 / 100);
+        dc.drawLine(cx - w, cy - size * 16 / 100, cx - w + 2, cy + size * 36 / 100);
+        dc.drawLine(cx + w, cy - size * 16 / 100, cx + w - 2, cy + size * 36 / 100);
+        dc.drawLine(cx - w + 2, cy + size * 36 / 100, cx + w - 2, cy + size * 36 / 100);
+        dc.drawLine(cx - 2, cy - size * 8 / 100, cx - 1, cy + size * 26 / 100);
+        dc.drawLine(cx + 2, cy - size * 8 / 100, cx + 1, cy + size * 26 / 100);
+        dc.setPenWidth(1);
+    }
+
+    //! Circle with an X (DEL utility button).
+    static function circleXIcon(dc, cx, cy, r, color) {
+        dc.setStroke(color);
+        dc.setPenWidth(2);
+        dc.drawCircle(cx, cy, r);
+        var d = r * 45 / 100;
+        dc.drawLine(cx - d, cy - d, cx + d, cy + d);
+        dc.drawLine(cx - d, cy + d, cx + d, cy - d);
+        dc.setPenWidth(1);
+    }
+
+    //! Spacebar glyph (SPACE utility button).
+    static function spaceBarIcon(dc, cx, cy, color) {
+        dc.setStroke(color);
+        dc.setPenWidth(2);
+        dc.drawRoundedRectangle(cx - 8, cy - 2, 16, 5, 2);
+        dc.setPenWidth(1);
+    }
+
+    //! Left arrow: filled head + short shaft.
+    static function leftArrow(dc, cx, cy, color) {
+        dc.setStroke(color);
+        dc.setPenWidth(2);
+        dc.drawLine(cx + 5, cy, cx + 9, cy);
+        dc.setFill(color);
+        dc.fillPolygon([[cx - 7, cy], [cx + 5, cy - 6], [cx + 5, cy + 6]]);
+        dc.setPenWidth(1);
+    }
+
+    //! Scroll affordance triangle (up / down).
+    static function chevron(dc, cx, cy, up) {
+        var s = 10;
+        var baseY = up ? cy + 4 : cy - 4;
+        var tipY = up ? cy - 5 : cy + 5;
+        dc.setFill(Palette.TEXT_DIM);
+        dc.fillPolygon([[cx - s, baseY], [cx + s, baseY], [cx, tipY]]);
+    }
+
+    // ------------------------------------------------------------------
+    // Text utilities
+    // ------------------------------------------------------------------
 
     //! Split on single spaces (no regex in Monkey C).
     static function splitWords(str) as Array {
@@ -87,7 +239,7 @@ class UiKit {
     }
 
     //! Truncate a single line with a trailing "..." to fit maxW pixels.
-    static function fitLine(dc, str, font, maxW) {
+    static function fitLine(dc, str, font, maxW) as String {
         if (dc.getTextWidthInPixels(str, font) <= maxW) {
             return str;
         }
@@ -99,7 +251,7 @@ class UiKit {
     }
 
     //! Strip leading / trailing spaces.
-    static function trim(str) {
+    static function trim(str) as String {
         var len = str.length();
         var a = 0;
         while (a < len && str.substring(a, a + 1).equals(" ")) {
@@ -110,31 +262,6 @@ class UiKit {
             b--;
         }
         return str.substring(a, b);
-    }
-
-    //! Scroll affordance triangle (up / down).
-    static function chevron(dc, cx, cy, up) {
-        var s = 9;
-        var baseY = up ? cy + 4 : cy - 4;
-        var tipY = up ? cy - 5 : cy + 5;
-        dc.setFill(Palette.TEXT_DIM);
-        dc.fillPolygon([[cx - s, baseY], [cx + s, baseY], [cx, tipY]]);
-    }
-
-    //! Small left-pointing triangle (used next to the "Groups" label).
-    static function leftArrow(dc, cx, cy) {
-        dc.setFill(Palette.TEXT_DIM);
-        dc.fillPolygon([[cx + 6, cy - 6], [cx + 6, cy + 6], [cx - 6, cy]]);
-    }
-
-    //! Vector checkmark — drawn with strokes so no font glyph is needed.
-    static function checkMark(dc, cx, cy, size, color) {
-        var a = size / 3;
-        dc.setStroke(color);
-        dc.setPenWidth(4);
-        dc.drawLine(cx - a, cy, cx - a / 3, cy + a);
-        dc.drawLine(cx - a / 3, cy + a, cx + a, cy - a);
-        dc.setPenWidth(1);
     }
 
     //! Load a localized string resource.

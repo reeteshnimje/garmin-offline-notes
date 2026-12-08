@@ -83,11 +83,11 @@ class NoteStore {
         Application.Storage.setValue(KEY_TIMES, mTimes);
     }
 
-    //! "12/8 2:05 PM" style stamp for list rows / detail header.
-    //! (day_of_week is not used because its type varies across devices.)
-    static function formatTime(epoch) as String {
-        var moment = new Time.Moment(epoch);
-        var info = Gregorian.info(moment, Time.FORMAT_SHORT);
+    static const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+    //! Clock part, e.g. "10:15 AM".
+    static function clockStr(epoch) as String {
+        var info = Gregorian.info(new Time.Moment(epoch), Time.FORMAT_SHORT);
         var hour = info.hour;
         var am = "AM";
         if (hour >= 12) {
@@ -98,6 +98,24 @@ class NoteStore {
             hour = 12;
         }
         var minStr = (info.min < 10) ? "0" + info.min : "" + info.min;
-        return info.month + "/" + info.day + " " + hour + ":" + minStr + " " + am;
+        return hour + ":" + minStr + " " + am;
+    }
+
+    //! Relative stamp for list rows / detail card, matching the design:
+    //! "Today, 10:15 AM" / "Yesterday, 4:20 PM" / "Dec 6, 8:12 AM".
+    static function formatStamp(epoch) as String {
+        var now = Time.now().value();
+        var timeStr = clockStr(epoch);
+        var info = Gregorian.info(new Time.Moment(epoch), Time.FORMAT_SHORT);
+        var nowInfo = Gregorian.info(new Time.Moment(now), Time.FORMAT_SHORT);
+        if (info.day == nowInfo.day && info.month == nowInfo.month && info.year == nowInfo.year) {
+            return "Today, " + timeStr;
+        }
+        var yInfo = Gregorian.info(new Time.Moment(now - 86400), Time.FORMAT_SHORT);
+        if (info.day == yInfo.day && info.month == yInfo.month && info.year == yInfo.year) {
+            return "Yesterday, " + timeStr;
+        }
+        var mon = MONTHS[info.month - 1] as String;
+        return mon + " " + info.day + ", " + timeStr;
     }
 }

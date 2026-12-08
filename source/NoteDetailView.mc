@@ -2,9 +2,11 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-//! Note detail view (Read): the full note text, word-wrapped inside the
-//! circular safe area, with a DELETE action that asks for quick confirmation
-//! (an inline overlay — no accidental deletions) before removing the note.
+//! Note detail view (Read), matching the design: document-icon header, a
+//! card holding the note text plus "Saved: <stamp>" with a small red accent
+//! dot on its border, a glowing "trash DELETE NOTE" capsule, and a
+//! "← Back to Notes" pill. Delete asks for quick confirmation (inline
+//! overlay — no accidental deletions) before removing the note.
 class NoteDetailView extends WatchUi.View {
     var mIndex;
     var mConfirming = false;
@@ -42,6 +44,8 @@ class NoteDetailView extends WatchUi.View {
         } else if (action == :confirm_no) {
             mConfirming = false;
             WatchUi.requestUpdate();
+        } else if (action == :back) {
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
         }
     }
 
@@ -64,7 +68,7 @@ class NoteDetailView extends WatchUi.View {
         return false;
     }
 
-    function onUpdate(dc) {
+    function onUpdate(dc) as Void {
         var w = dc.getWidth();
         var h = dc.getHeight();
         var cx = w / 2;
@@ -78,74 +82,104 @@ class NoteDetailView extends WatchUi.View {
             return;
         }
 
-        var note = NoteStore.getNote(mIndex);
-        var stamp = NoteStore.formatTime(note.mTime);
-        var tiny = Graphics.FONT_TINY;
-        var tinyH = dc.getFontHeight(tiny);
-        UiKit.textCentered(dc, cx, 40, tiny, UiKit.str(Rez.Strings.DetailTitle), Palette.TEXT_DIM);
-        UiKit.textCentered(dc, cx, 40 + tinyH + 4, tiny, stamp, Palette.TEXT_DIM);
+        UiKit.header(dc, cx, 38, UiKit.str(Rez.Strings.DetailTitle), null, Palette.TEXT);
 
-        // Body: wrapped note text, centered in the space above the delete pill.
+        // Note card: wrapped text + "Saved: <stamp>", red accent dot.
+        var note = NoteStore.getNote(mIndex);
+        var stamp = Lang.format(UiKit.str(Rez.Strings.SavedFmt), [NoteStore.formatStamp(note.mTime)]);
+        var cardW = 300;
+        var cardX = cx - cardW / 2;
+        var inner = cardW - 32;
         var font = Graphics.FONT_MEDIUM;
-        var maxW = 300;
-        var lines = UiKit.wrapLines(dc, note.mText, font, maxW);
+        var lines = UiKit.wrapLines(dc, note.mText, font, inner);
         var lineH = dc.getFontHeight(font) + 6;
-        var total = lines.size() * lineH - 6;
-        if (total > 200) {
+        var stampH = dc.getFontHeight(Graphics.FONT_TINY);
+        var cardH = 16 + lines.size() * lineH - 6 + 10 + stampH + 16;
+        if (cardH > 150) {
             font = Graphics.FONT_SMALL;
-            lines = UiKit.wrapLines(dc, note.mText, font, maxW);
+            lines = UiKit.wrapLines(dc, note.mText, font, inner);
             lineH = dc.getFontHeight(font) + 6;
-            total = lines.size() * lineH - 6;
+            cardH = 16 + lines.size() * lineH - 6 + 10 + stampH + 16;
         }
-        var y = 208 - total / 2;
+        var cardY = 96;
+        UiKit.card(dc, cardX, cardY, cardW, cardH, Palette.CARD, Palette.BORDER);
+        var tx = cardX + 16;
+        var ty = cardY + 16;
         for (var i = 0; i < lines.size(); i++) {
             var line = lines[i] as String;
-            UiKit.textCentered(dc, cx, y, font, line, Palette.TEXT);
-            y += lineH;
+            UiKit.text(dc, tx, ty, font, line, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
+            ty += lineH;
         }
+        UiKit.text(dc, tx, ty - 6 + 10, Graphics.FONT_TINY, stamp, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT_DIM);
+        // Red accent dot sitting on the top border of the card.
+        dc.setFill(Palette.RED);
+        dc.fillCircle(cardX + cardW * 42 / 100, cardY, 5);
 
-        // Delete action (bottom, coral accent).
-        var ph = 42;
-        var py = 350;
-        var pw = 170;
-        UiKit.pill(dc, cx - pw / 2, py, pw, ph, Palette.SURFACE, Palette.RED);
-        UiKit.textCentered(dc, cx, UiKit.labelY(py, ph, dc, Graphics.FONT_SMALL), Graphics.FONT_SMALL, UiKit.str(Rez.Strings.BtnDelete), Palette.RED);
-        addHit(cx - pw / 2, py, pw, ph, :delete, 0);
+        // Glowing DELETE NOTE capsule with trash icon.
+        var dy = cardY + cardH + 24;
+        var pw = 260;
+        var ph = 54;
+        UiKit.glowPill(dc, cx - pw / 2, dy, pw, ph, Palette.CARD, Palette.RED, Palette.RED_GLOW);
+        var label = UiKit.str(Rez.Strings.BtnDelete);
+        var labelW = dc.getTextWidthInPixels(label, Graphics.FONT_MEDIUM);
+        var iconS = 22;
+        var x0 = cx - (iconS + 10 + labelW) / 2;
+        var icy = dy + ph / 2;
+        UiKit.trashIcon(dc, x0 + iconS / 2, icy, iconS, Palette.RED);
+        UiKit.text(dc, x0 + iconS + 10, UiKit.labelY(dy, ph, dc, Graphics.FONT_MEDIUM), Graphics.FONT_MEDIUM, label, Graphics.TEXT_JUSTIFY_LEFT, Palette.RED);
+        addHit(cx - pw / 2, dy, pw, ph, :delete, 0);
+
+        // "← Back to Notes" pill.
+        var by = dy + ph + 16;
+        var bw = 190;
+        var bh = 40;
+        var half = UiKit.chordHalf(dc, by + bh / 2) - 4;
+        if (bw > half * 2) {
+            bw = half * 2;
+        }
+        UiKit.backPill(dc, cx, by, bw, bh, UiKit.str(Rez.Strings.BtnBackNotes));
+        addHit(cx - bw / 2, by, bw, bh, :back, 0);
     }
 
-    //! Delete confirmation overlay: Delete? -> YES / NO.
-    private function drawConfirm(dc, cx) {
-        UiKit.textCentered(dc, cx, 124, Graphics.FONT_SMALL, UiKit.str(Rez.Strings.ConfirmTitle), Palette.TEXT);
+    //! Delete confirmation overlay: "Delete this note?" -> YES / NO.
+    private function drawConfirm(dc, cx) as Void {
+        UiKit.textCentered(dc, cx, 116, Graphics.FONT_MEDIUM, UiKit.str(Rez.Strings.ConfirmTitle), Palette.TEXT);
 
+        // Snippet preview card.
         var note = NoteStore.getNote(mIndex);
-        var lines = UiKit.wrapLines(dc, note.mText, Graphics.FONT_XTINY, 240);
-        var fh = dc.getFontHeight(Graphics.FONT_XTINY);
-        var shown = (lines.size() > 2) ? 2 : lines.size();
-        var y = 158;
-        for (var i = 0; i < shown; i++) {
+        var lines = UiKit.wrapLines(dc, note.mText, Graphics.FONT_TINY, 250);
+        var fh = dc.getFontHeight(Graphics.FONT_TINY);
+        var shownL = (lines.size() > 2) ? 2 : lines.size();
+        var cardW = 280;
+        var cardH = 12 + shownL * (fh + 3) - 3 + 12;
+        var cardY = 156;
+        UiKit.card(dc, cx - cardW / 2, cardY, cardW, cardH, Palette.CARD, Palette.BORDER);
+        var y = cardY + 12;
+        for (var i = 0; i < shownL; i++) {
             var line = lines[i] as String;
-            UiKit.textCentered(dc, cx, y, Graphics.FONT_XTINY, line, Palette.TEXT_DIM);
+            UiKit.textCentered(dc, cx, y, Graphics.FONT_TINY, line, Palette.TEXT_DIM);
             y += fh + 3;
         }
 
-        var ph = 56;
-        var py = 240;
-        var gap = 30;
+        // YES (glowing red) / NO (neutral).
+        var ph = 52;
+        var py = cardY + cardH + 22;
+        var gap = 26;
         var center = py + ph / 2;
         var half = UiKit.chordHalf(dc, center) - 4;
         var avail = half * 2 - gap;
-        var bw = 150;
+        var bw = 148;
         if (bw * 2 > avail) {
             bw = avail / 2;
         }
         var yesX = cx - bw - gap / 2;
         var noX = cx + gap / 2;
 
-        UiKit.pill(dc, yesX, py, bw, ph, Palette.SURFACE_HI, Palette.RED);
+        UiKit.glowPill(dc, yesX, py, bw, ph, Palette.CARD_HI, Palette.RED, Palette.RED_GLOW);
         UiKit.textCentered(dc, yesX + bw / 2, UiKit.labelY(py, ph, dc, Graphics.FONT_MEDIUM), Graphics.FONT_MEDIUM, UiKit.str(Rez.Strings.BtnYes), Palette.RED);
         addHit(yesX, py, bw, ph, :confirm_yes, 0);
 
-        UiKit.pill(dc, noX, py, bw, ph, Palette.SURFACE, Palette.BORDER);
+        UiKit.pill(dc, noX, py, bw, ph, Palette.CARD, Palette.BORDER);
         UiKit.textCentered(dc, noX + bw / 2, UiKit.labelY(py, ph, dc, Graphics.FONT_MEDIUM), Graphics.FONT_MEDIUM, UiKit.str(Rez.Strings.BtnNo), Palette.TEXT);
         addHit(noX, py, bw, ph, :confirm_no, 0);
     }

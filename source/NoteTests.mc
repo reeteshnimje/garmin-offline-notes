@@ -115,10 +115,12 @@ class NoteTests {
     }
 
     (:test)
-    static function testFormatTime(logger as Logger) as Boolean {
-        var stamp = NoteStore.formatTime(Time.now().value());
+    static function testFormatStamp(logger as Logger) as Boolean {
+        var stamp = NoteStore.formatStamp(Time.now().value());
         logger.debug("stamp = " + stamp);
-        return stamp.length() > 5;
+        var yest = NoteStore.formatStamp(Time.now().value() - 86400);
+        logger.debug("yesterday = " + yest);
+        return stamp.length() > 8 && yest.length() > 8;
     }
 
     (:test)
