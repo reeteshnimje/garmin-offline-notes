@@ -3,15 +3,15 @@ import Toybox.Lang;
 import Toybox.WatchUi;
 
 //! Root view (Read): saved notes, newest first, plus an empty state.
-//! Matches the design: document-icon header ("NOTES • 3 SAVED"), glowing
-//! cyan "+ NEW NOTE" capsule, card-style rows with left-aligned text and
-//! relative timestamps, scroll chevrons. Supports touch (tap rows / CTA,
-//! swipe or chevrons to scroll) and physical buttons (UP/DOWN move the
-//! selection, START opens, BACK exits via the system prompt).
+//! Layout is measurement-driven for the round display: header, glowing
+//! cyan "+ NEW NOTE" capsule, and card rows are sized from real text
+//! widths and clamped to the circle's chord at their vertical position.
+//! Touch: tap rows / CTA, swipe or chevron to scroll. Buttons: UP/DOWN
+//! move the selection, START opens, BACK exits via the system prompt.
 class NotesListView extends WatchUi.View {
     static const VISIBLE_ROWS = 3;
-    static const ROW_H = 58;
-    static const ROW_GAP = 8;
+    static const ROW_H = 78;
+    static const ROW_GAP = 6;
 
     var mSelected = 0;  // selected note index in the store
     var mTop = 0;       // first visible row index
@@ -31,10 +31,12 @@ class NotesListView extends WatchUi.View {
         for (var i = 0; i < mHits.size(); i++) {
             var r = mHits[i] as Array;
             if (x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]) {
+                UiKit.dbg("LIST tap(" + x + "," + y + ") -> " + r[4] + " param=" + r[5]);
                 doAction(r[4], r[5]);
                 return true;
             }
         }
+        UiKit.dbg("LIST tap(" + x + "," + y + ") MISS n=" + mHits.size());
         return false;
     }
 
@@ -136,13 +138,14 @@ class NotesListView extends WatchUi.View {
         var h = dc.getHeight();
         var cx = w / 2;
         mHits = [];
+        UiKit.dumpMetrics(dc);
 
         dc.setFill(UiKit.opaque(Palette.BG));
         dc.fillRectangle(0, 0, w, h);
 
         var count = NoteStore.getCount();
         if (count == 0) {
-            drawEmpty(dc, cx, h / 2);
+            drawEmpty(dc, cx);
             return;
         }
 
@@ -156,34 +159,45 @@ class NotesListView extends WatchUi.View {
         clampTop();
 
         var countStr = Lang.format(UiKit.str(Rez.Strings.CountFmt), [count]);
-        UiKit.header(dc, cx, 38, UiKit.str(Rez.Strings.ListTitle), countStr, Palette.TEXT_DIM);
+        UiKit.headerFit(dc, cx, 30, UiKit.str(Rez.Strings.ListTitle), countStr, Palette.TEXT_DIM);
 
         drawNewNoteCta(dc, cx);
         drawRows(dc, cx, count);
+
+        if (UiKit.DEBUG) {
+            var dump = "LIST RECTS n=" + mHits.size() + ":";
+            for (var i = 0; i < mHits.size(); i++) {
+                var r = mHits[i] as Array;
+                dump += " [" + r[0] + "," + r[1] + "," + r[2] + "," + r[3] + "]";
+            }
+            UiKit.dbg(dump);
+        }
     }
 
-    //! Glowing cyan "+ NEW NOTE" capsule.
+    //! Glowing cyan "+ NEW NOTE" capsule, width from measured content.
     private function drawNewNoteCta(dc, cx) as Void {
-        var pw = 240;
-        var ph = 54;
-        var py = 94;
-        UiKit.glowPill(dc, cx - pw / 2, py, pw, ph, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
         var label = UiKit.str(Rez.Strings.BtnNewNote);
-        var labelW = dc.getTextWidthInPixels(label, Graphics.FONT_MEDIUM);
-        var iconS = 20;
-        var x0 = cx - (iconS + 10 + labelW) / 2;
+        var labelW = dc.getTextWidthInPixels(label, Graphics.FONT_XTINY);
+        var content = 20 + 10 + labelW;
+        var ph = 54;
+        var pw = content + 40;
+        var maxW = UiKit.availW(dc, 97, 8);
+        if (pw > maxW) {
+            pw = maxW;
+        }
+        var py = 70;
+        UiKit.glowPill(dc, cx - pw / 2, py, pw, ph, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
+        var x0 = cx - content / 2;
         var cy = py + ph / 2;
-        UiKit.plusIcon(dc, x0 + iconS / 2, cy, iconS, Palette.CYAN);
-        UiKit.text(dc, x0 + iconS + 10, UiKit.labelY(py, ph, dc, Graphics.FONT_MEDIUM), Graphics.FONT_MEDIUM, label, Graphics.TEXT_JUSTIFY_LEFT, Palette.CYAN);
+        UiKit.plusIcon(dc, x0 + 10, cy, 20, Palette.CYAN);
+        UiKit.text(dc, x0 + 30, UiKit.labelY(py, ph, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_LEFT, Palette.CYAN);
         addHit(cx - pw / 2, py, pw, ph, :new_note, 0);
     }
 
     private function drawRows(dc, cx, count) as Void {
-        var hFont = Graphics.FONT_MEDIUM;
-        var tFont = Graphics.FONT_TINY;
+        var hFont = Graphics.FONT_XTINY;
         var textH = dc.getFontHeight(hFont);
-        var timeH = dc.getFontHeight(tFont);
-        var rowTop = 156;
+        var rowTop = 132;
         var shown = 0;
         for (var r = 0; r < VISIBLE_ROWS; r++) {
             var idx = mTop + r;
@@ -191,59 +205,69 @@ class NotesListView extends WatchUi.View {
                 break;
             }
             var y = rowTop + r * (ROW_H + ROW_GAP);
-            var half = UiKit.chordHalf(dc, y + ROW_H / 2) - 4;
-            var avail = half * 2;
-            var rw = (avail < 300) ? avail : 300;
+            // Width clamped by the chord near the row's bottom edge so the
+            // rounded corners stay on the circular glass.
+            var half = UiKit.chordHalfR(dc, y + ROW_H - 8, 200);
+            var rw = half * 2 - 12;
+            if (rw > 300) {
+                rw = 300;
+            }
+            if (rw < 150) {
+                rw = 150;
+            }
             var selected = (idx == mSelected);
             var fill = selected ? Palette.CARD_HI : Palette.CARD;
             var border = selected ? Palette.BORDER_HI : Palette.BORDER;
             UiKit.card(dc, cx - rw / 2, y, rw, ROW_H, fill, border);
 
             var note = NoteStore.getNote(idx);
-            var inner = rw - 28;
+            var inner = rw - 24;
             var snippet = UiKit.fitLine(dc, note.mText, hFont, inner);
             var stamp = NoteStore.formatStamp(note.mTime);
-            var blockH = textH + 5 + timeH;
-            var top = y + (ROW_H - blockH) / 2;
-            var tx = cx - rw / 2 + 14;
+            var top = y + 7;
+            var tx = cx - rw / 2 + 12;
             UiKit.text(dc, tx, top, hFont, snippet, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
-            UiKit.text(dc, tx, top + textH + 5, tFont, stamp, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT_DIM);
+            UiKit.text(dc, tx, top + textH + 3, hFont, stamp, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT_DIM);
             addHit(cx - rw / 2, y, rw, ROW_H, :open, idx);
             shown++;
         }
-        // Scroll affordances: chevron + tap zone (swiping also scrolls).
-        if (mTop > 0) {
-            UiKit.chevron(dc, cx, 76, true);
-            addHit(cx - 45, 62, 90, 26, :page_up, 0);
-        }
+        // Scroll affordance: chevron + tap zone (swiping also scrolls).
         if (mTop + shown < count) {
-            UiKit.chevron(dc, cx, 372, false);
-            addHit(cx - 45, 360, 90, 26, :page_down, 0);
+            UiKit.chevron(dc, cx, 388, false);
+            addHit(cx - 45, 376, 90, 24, :page_down, 0);
         }
     }
 
-    private function drawEmpty(dc, cx, cy) as Void {
-        UiKit.header(dc, cx, 38, UiKit.str(Rez.Strings.ListTitle), null, Palette.TEXT_DIM);
-        UiKit.textCentered(dc, cx, 148, Graphics.FONT_MEDIUM, UiKit.str(Rez.Strings.EmptyTitle), Palette.TEXT);
-        var lines = UiKit.wrapLines(dc, UiKit.str(Rez.Strings.EmptyHint), Graphics.FONT_TINY, 260);
-        var fh = dc.getFontHeight(Graphics.FONT_TINY);
-        var y = 188;
+    private function drawEmpty(dc, cx) as Void {
+        UiKit.headerFit(dc, cx, 30, UiKit.str(Rez.Strings.ListTitle), null, Palette.TEXT_DIM);
+        UiKit.textCentered(dc, cx, 110, Graphics.FONT_TINY, UiKit.str(Rez.Strings.EmptyTitle), Palette.TEXT);
+        var lines = UiKit.wrapLines(dc, UiKit.str(Rez.Strings.EmptyHint), Graphics.FONT_XTINY, UiKit.availW(dc, 190, 16));
+        var fh = dc.getFontHeight(Graphics.FONT_XTINY);
+        var y = 162;
         for (var i = 0; i < lines.size(); i++) {
             var line = lines[i] as String;
-            UiKit.textCentered(dc, cx, y, Graphics.FONT_TINY, line, Palette.TEXT_DIM);
-            y += fh + 4;
+            UiKit.textCentered(dc, cx, y, Graphics.FONT_XTINY, line, Palette.TEXT_DIM);
+            y += fh + 3;
         }
-        var pw = 240;
-        var ph = 54;
-        var py = 248;
-        UiKit.glowPill(dc, cx - pw / 2, py, pw, ph, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
+        drawNewNoteCtaAt(dc, cx, 250);
+    }
+
+    //! CTA at an arbitrary y (empty state places it mid-screen).
+    private function drawNewNoteCtaAt(dc, cx, py) as Void {
         var label = UiKit.str(Rez.Strings.BtnNewNote);
-        var labelW = dc.getTextWidthInPixels(label, Graphics.FONT_MEDIUM);
-        var iconS = 20;
-        var x0 = cx - (iconS + 10 + labelW) / 2;
-        var cy2 = py + ph / 2;
-        UiKit.plusIcon(dc, x0 + iconS / 2, cy2, iconS, Palette.CYAN);
-        UiKit.text(dc, x0 + iconS + 10, UiKit.labelY(py, ph, dc, Graphics.FONT_MEDIUM), Graphics.FONT_MEDIUM, label, Graphics.TEXT_JUSTIFY_LEFT, Palette.CYAN);
+        var labelW = dc.getTextWidthInPixels(label, Graphics.FONT_XTINY);
+        var content = 20 + 10 + labelW;
+        var ph = 54;
+        var pw = content + 40;
+        var maxW = UiKit.availW(dc, py + ph / 2, 8);
+        if (pw > maxW) {
+            pw = maxW;
+        }
+        UiKit.glowPill(dc, cx - pw / 2, py, pw, ph, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
+        var x0 = cx - content / 2;
+        var cy = py + ph / 2;
+        UiKit.plusIcon(dc, x0 + 10, cy, 20, Palette.CYAN);
+        UiKit.text(dc, x0 + 30, UiKit.labelY(py, ph, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_LEFT, Palette.CYAN);
         addHit(cx - pw / 2, py, pw, ph, :new_note, 0);
     }
 }

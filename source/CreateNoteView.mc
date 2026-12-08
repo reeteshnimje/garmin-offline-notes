@@ -4,6 +4,7 @@ import Toybox.Timer;
 import Toybox.WatchUi;
 
 //! Create view (Create): two-step text entry built for the circular display.
+//! All sizes are measurement-driven (fr265's smallest font is 34px tall).
 //!
 //!   Step 1 — "TAP 1: CHOOSE GROUP": 4x2 grid of accent-colored character
 //!            groups + DEL / SPACE utility bar. The green inline ✓ SAVE
@@ -77,14 +78,17 @@ class CreateNoteView extends WatchUi.View {
         for (var i = 0; i < mHits.size(); i++) {
             var r = mHits[i] as Array;
             if (x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]) {
+                UiKit.dbg("CREATE tap(" + x + "," + y + ") -> rect " + i + " action=" + r[4] + " param=" + r[5]);
                 doAction(r[4], r[5]);
                 return true;
             }
         }
+        UiKit.dbg("CREATE tap(" + x + "," + y + ") MISS n=" + mHits.size() + " step=" + mStep);
         return false;
     }
 
-    //! Long-press support: holding DEL removes the last word.
+    //! Long-press support: holding DEL removes the last word. Holding any
+    //! other control is forgiven and treated as a tap on it.
     function handleHold(x, y) as Boolean {
         for (var i = 0; i < mHits.size(); i++) {
             var r = mHits[i] as Array;
@@ -93,7 +97,8 @@ class CreateNoteView extends WatchUi.View {
                     doAction(:del_word, 0);
                     return true;
                 }
-                return false;
+                doAction(r[4], r[5]);
+                return true;
             }
         }
         return false;
@@ -136,6 +141,7 @@ class CreateNoteView extends WatchUi.View {
     }
 
     private function openGroup(g) as Void {
+        UiKit.dbg("openGroup g=" + g);
         mGroup = g;
         mCursor = 0;
         mStep = STEP_CHARS;
@@ -227,11 +233,19 @@ class CreateNoteView extends WatchUi.View {
         } else {
             drawChars(dc, cx);
         }
+        if (UiKit.DEBUG) {
+            var dump = "CREATE RECTS n=" + mHits.size() + " step=" + mStep + " group=" + mGroup + ":";
+            for (var i = 0; i < mHits.size(); i++) {
+                var r = mHits[i] as Array;
+                dump += " [" + r[0] + "," + r[1] + "," + r[2] + "," + r[3] + "]";
+            }
+            UiKit.dbg(dump);
+        }
     }
 
-    //! Shared top area: header (doc icon + NEW NOTE • counter / feedback) and
-    //! the text box card with blinking cursor. The green inline ✓ SAVE button
-    //! lives inside the right end of the box (step 1 only, per the design).
+    //! Shared top: header (NEW NOTE + live counter / feedback) and the text
+    //! box card with blinking cursor. The green inline ✓ SAVE button lives
+    //! inside the right end of the box (step 1 only, per the design).
     private function drawEditorTop(dc, cx, withSave as Boolean) as Void {
         var counterStr = Lang.format(UiKit.str(Rez.Strings.CounterFmt), [mText.length(), MAX_CHARS]);
         var counterColor = Palette.TEXT_DIM;
@@ -242,37 +256,39 @@ class CreateNoteView extends WatchUi.View {
         }
 
         if (mFeedback != null) {
-            UiKit.textCentered(dc, cx, 40, Graphics.FONT_SMALL, mFeedback, Palette.AMBER);
+            UiKit.textCentered(dc, cx, 30, Graphics.FONT_XTINY, mFeedback, Palette.AMBER);
         } else {
-            UiKit.header(dc, cx, 38, UiKit.str(Rez.Strings.CreateTitle), counterStr, counterColor);
+            UiKit.headerFit(dc, cx, 30, UiKit.str(Rez.Strings.CreateTitle), counterStr, counterColor);
         }
 
-        // Text box card.
-        var boxY = 90;
-        var boxH = 54;
+        // Text box card (y 68..118).
+        var boxY = 68;
+        var boxH = 50;
         var boxW = 300;
         var boxX = cx - boxW / 2;
         UiKit.card(dc, boxX, boxY, boxW, boxH, Palette.CARD, Palette.BORDER);
 
         var textR = boxX + boxW - 14;
         if (withSave) {
-            var sw = 92;
-            var sh = 38;
-            var sx = boxX + boxW - sw - 8;
+            // Green inline save, sized from its content, inside the box.
+            var saveLabel = UiKit.str(Rez.Strings.BtnSave);
+            var saveW = dc.getTextWidthInPixels(saveLabel, Graphics.FONT_XTINY);
+            var content = 12 + 4 + saveW;
+            var sw = content + 20;
+            var sh = 42;
+            var sx = boxX + boxW - sw - 6;
             var sy = boxY + (boxH - sh) / 2;
             UiKit.pill(dc, sx, sy, sw, sh, Palette.GREEN_FILL, Palette.GREEN);
-            var saveLabel = UiKit.str(Rez.Strings.BtnSave);
-            var saveW = dc.getTextWidthInPixels(saveLabel, Graphics.FONT_TINY);
-            var ux = sx + (sw - (14 + 4 + saveW)) / 2;
+            var ux = sx + (sw - content) / 2;
             var ucy = sy + sh / 2;
-            UiKit.checkMark(dc, ux + 7, ucy, 12, Palette.GREEN);
-            UiKit.text(dc, ux + 18, UiKit.labelY(sy, sh, dc, Graphics.FONT_TINY), Graphics.FONT_TINY, saveLabel, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
+            UiKit.checkMark(dc, ux + 6, ucy, 12, Palette.GREEN);
+            UiKit.text(dc, ux + 16, UiKit.labelY(sy, sh, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, saveLabel, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
             addHit(sx, sy, sw, sh, :save, 0);
-            textR = sx - 10;
+            textR = sx - 8;
         }
 
         // Text with a blinking cursor, auto-scrolled to keep the tail visible.
-        var font = Graphics.FONT_MEDIUM;
+        var font = Graphics.FONT_XTINY;
         var fontH = dc.getFontHeight(font);
         var textL = boxX + 14;
         var innerW = textR - textL;
@@ -289,94 +305,116 @@ class CreateNoteView extends WatchUi.View {
 
     //! Step 1: "TAP 1: CHOOSE GROUP", 4x2 accent grid, DEL / SPACE bar.
     private function drawGroups(dc, cx) as Void {
-        UiKit.textCentered(dc, cx, 156, Graphics.FONT_TINY, UiKit.str(Rez.Strings.Tap1Prompt), Palette.CYAN);
+        UiKit.promptFit(dc, cx, 122, [UiKit.str(Rez.Strings.Tap1Prompt)], Palette.CYAN);
 
-        var pillH = 36;
-        var gap = 7;
-        var top = 180;
+        var labelFont = Graphics.FONT_XTINY;
+        var pillH = 44;
+        var gap = 3;
+        var top = 160;
         var colGap = 14;
         for (var g = 0; g < KeyGroups.size(); g++) {
             var row = (g >= 6) ? 3 : (g >= 4) ? 2 : (g >= 2) ? 1 : 0;
             var col = g % 2;
             var y = top + row * (pillH + gap);
             var center = y + pillH / 2;
-            var half = UiKit.chordHalf(dc, center) - 4;
-            var avail = half * 2 - colGap;
-            var pillW = 150;
-            if (pillW * 2 > avail) {
-                pillW = avail / 2;
+            var label = KeyGroups.label(g);
+            var labelW = dc.getTextWidthInPixels(label, labelFont);
+            var avail = UiKit.availW(dc, center, 10) - colGap;
+            var pw = labelW + 56;
+            if (pw > 170) {
+                pw = 170;
             }
-            var x = (col == 0) ? cx - pillW - colGap / 2 : cx + colGap / 2;
+            if (pw * 2 > avail) {
+                pw = avail / 2;
+            }
+            var x = (col == 0) ? cx - pw - colGap / 2 : cx + colGap / 2;
             var accent = KeyGroups.rowAccent(row);
             var sel = (g == mCursor);
             var fill = sel ? Palette.CARD_HI : Palette.CARD;
             var border = sel ? Palette.CYAN : accent;
             if (sel) {
-                UiKit.glowPill(dc, x, y, pillW, pillH, fill, border, Palette.CYAN_GLOW);
+                UiKit.glowPill(dc, x, y, pw, pillH, fill, border, Palette.CYAN_GLOW);
             } else {
-                UiKit.pill(dc, x, y, pillW, pillH, fill, border);
+                UiKit.pill(dc, x, y, pw, pillH, fill, border);
             }
-            UiKit.textCentered(dc, x + pillW / 2, UiKit.labelY(y, pillH, dc, Graphics.FONT_SMALL), Graphics.FONT_SMALL, KeyGroups.label(g), Palette.TEXT);
-            addHit(x, y, pillW, pillH, :group, g);
+            UiKit.textCentered(dc, x + pw / 2, UiKit.labelY(y, pillH, dc, labelFont), labelFont, label, Palette.TEXT);
+            addHit(x, y, pw, pillH, :group, g);
         }
         drawUtilityBar(dc, cx);
     }
 
+    //! DEL / SPACE pills, width from measured content; icons dropped when
+    //! the pair would not fit the chord near the bottom of the circle.
     private function drawUtilityBar(dc, cx) as Void {
-        var pillH = 36;
-        var y = 352;
+        var pillH = 38;
+        var y = 347;
         var center = y + pillH / 2;
-        var half = UiKit.chordHalf(dc, center) - 4;
-        var avail = half * 2 - 10;
-        var delW = 86;
-        var spaceW = 102;
+        var avail = UiKit.availW(dc, center, 6) - 10;
+
+        var delLabel = UiKit.str(Rez.Strings.BtnDel);
+        var spaceLabel = UiKit.str(Rez.Strings.BtnSpace);
+        var delTextW = dc.getTextWidthInPixels(delLabel, Graphics.FONT_XTINY);
+        var spaceTextW = dc.getTextWidthInPixels(spaceLabel, Graphics.FONT_XTINY);
+
+        // With icons first; fall back to text-only pills.
+        var delContent = 16 + 5 + delTextW;
+        var spaceContent = spaceTextW + 5 + 16;
+        var useIcons = (delContent + 24 + spaceContent + 24) <= avail;
+        if (!useIcons) {
+            delContent = delTextW;
+            spaceContent = spaceTextW;
+        }
+        var delW = delContent + 24;
+        var spaceW = spaceContent + 24;
         if (delW + spaceW > avail) {
-            var innerAvail = avail - 10;
-            delW = innerAvail * 86 / 188;
-            spaceW = innerAvail * 102 / 188;
+            var scale = avail * 1.0 / (delW + spaceW);
+            delW = (delW * scale) as Number;
+            spaceW = (spaceW * scale) as Number;
         }
         var delX = cx - delW - 5;
         var spaceX = cx + 5;
+        var cy = y + pillH / 2;
 
-        // DEL: circle-X icon + label.
         UiKit.pill(dc, delX, y, delW, pillH, Palette.CARD, Palette.BORDER);
-        var delLabel = UiKit.str(Rez.Strings.BtnDel);
-        var delTextW = dc.getTextWidthInPixels(delLabel, Graphics.FONT_TINY);
-        var dx0 = delX + (delW - (16 + 5 + delTextW)) / 2;
-        var dcy = y + pillH / 2;
-        UiKit.circleXIcon(dc, dx0 + 8, dcy, 7, Palette.TEXT);
-        UiKit.text(dc, dx0 + 21, UiKit.labelY(y, pillH, dc, Graphics.FONT_TINY), Graphics.FONT_TINY, delLabel, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
+        var dx0 = delX + (delW - delContent) / 2;
+        if (useIcons) {
+            UiKit.circleXIcon(dc, dx0 + 8, cy, 8, Palette.TEXT);
+            UiKit.text(dc, dx0 + 21, UiKit.labelY(y, pillH, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, delLabel, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
+        } else {
+            UiKit.textCentered(dc, delX + delW / 2, UiKit.labelY(y, pillH, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, delLabel, Palette.TEXT);
+        }
         addHit(delX, y, delW, pillH, :del, 0);
 
-        // SPACE: label + spacebar glyph.
         UiKit.pill(dc, spaceX, y, spaceW, pillH, Palette.CARD, Palette.BORDER);
-        var spaceLabel = UiKit.str(Rez.Strings.BtnSpace);
-        var spaceTextW = dc.getTextWidthInPixels(spaceLabel, Graphics.FONT_TINY);
-        var sx0 = spaceX + (spaceW - (spaceTextW + 5 + 16)) / 2;
-        UiKit.text(dc, sx0, UiKit.labelY(y, pillH, dc, Graphics.FONT_TINY), Graphics.FONT_TINY, spaceLabel, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
-        UiKit.spaceBarIcon(dc, sx0 + spaceTextW + 13, dcy, Palette.TEXT);
+        var sx0 = spaceX + (spaceW - spaceContent) / 2;
+        if (useIcons) {
+            UiKit.text(dc, sx0, UiKit.labelY(y, pillH, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, spaceLabel, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
+            UiKit.spaceBarIcon(dc, sx0 + spaceTextW + 13, cy, Palette.TEXT);
+        } else {
+            UiKit.textCentered(dc, spaceX + spaceW / 2, UiKit.labelY(y, pillH, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, spaceLabel, Palette.TEXT);
+        }
         addHit(spaceX, y, spaceW, pillH, :space, 0);
     }
 
-    //! Step 2: "TAP 2: SELECT LETTER (Q - T)" + expanded character pills.
+    //! Step 2: "TAP 2: SELECT ..." + expanded character pills.
     private function drawChars(dc, cx) as Void {
         var chars = KeyGroups.chars(mGroup) as Array;
         var n = chars.size();
-
-        var prompt = Lang.format(UiKit.str(Rez.Strings.Tap2Fmt), [KeyGroups.typeLabel(mGroup), KeyGroups.label(mGroup)]);
-        UiKit.textCentered(dc, cx, 156, Graphics.FONT_TINY, prompt, Palette.CYAN);
+        var typeLabel = KeyGroups.typeLabel(mGroup);
+        var groupLabel = KeyGroups.label(mGroup);
+        UiKit.promptFit(dc, cx, 122, [
+            Lang.format(UiKit.str(Rez.Strings.Tap2Fmt), [typeLabel, groupLabel]),
+            "SELECT " + typeLabel + " (" + groupLabel + ")",
+            "SELECT (" + groupLabel + ")"
+        ], Palette.CYAN);
 
         var perRow = (n <= 5) ? 2 : 3;
         var rowCount = (n + perRow - 1) / perRow;
-        var pillH = (perRow == 2) ? ((rowCount == 3) ? 50 : 62) : 48;
-        var gap = (pillH == 62) ? 10 : 6;
-        var top = 180;
+        var pillH = 54;
+        var gap = 4;
+        var top = 160;
         var colGap = 12;
-
-        var font = Graphics.FONT_LARGE;
-        if (dc.getFontHeight(font) > pillH - 10) {
-            font = Graphics.FONT_MEDIUM;
-        }
+        var font = Graphics.FONT_TINY;
 
         for (var r = 0; r < rowCount; r++) {
             var inRow = n - r * perRow;
@@ -385,14 +423,13 @@ class CreateNoteView extends WatchUi.View {
             }
             var y = top + r * (pillH + gap);
             var center = y + pillH / 2;
-            var half = UiKit.chordHalf(dc, center) - 4;
-            var avail = half * 2 - colGap;
-            var pw = (perRow == 2) ? 150 : 96;
+            var avail = UiKit.availW(dc, center, 10);
+            var pw = 170;
             if (pw * inRow + (inRow - 1) * colGap > avail) {
                 pw = (avail - (inRow - 1) * colGap) / inRow;
             }
-            if (inRow == 1) {
-                pw = (avail < 170) ? avail : 170;
+            if (inRow == 1 && pw > 170) {
+                pw = 170;
             }
             var rowW = inRow * pw + (inRow - 1) * colGap;
             var x0 = cx - rowW / 2;
@@ -410,15 +447,15 @@ class CreateNoteView extends WatchUi.View {
             }
         }
 
-        // "← Back to Groups" pill at the bottom.
-        var by = 352;
-        var bh = 38;
-        var bw = 190;
-        var halfB = UiKit.chordHalf(dc, by + bh / 2) - 4;
-        if (bw > halfB * 2) {
-            bw = halfB * 2;
+        // "← Back to Groups" pill (label falls back to "Groups" if tight).
+        var backY = 336;
+        var backH = 42;
+        var backLabel = UiKit.str(Rez.Strings.BtnGroups);
+        var fullW = 14 + 5 + dc.getTextWidthInPixels(backLabel, Graphics.FONT_XTINY) + 24;
+        if (fullW > UiKit.availW(dc, backY + backH / 2, 6)) {
+            backLabel = "Groups";
         }
-        UiKit.backPill(dc, cx, by, bw, bh, UiKit.str(Rez.Strings.BtnGroups));
-        addHit(cx - bw / 2, by, bw, bh, :groups, 0);
+        var backW = UiKit.backPill(dc, cx, backY, backH, backLabel);
+        addHit(cx - backW / 2, backY, backW, backH, :groups, 0);
     }
 }

@@ -12,6 +12,8 @@ import Toybox.WatchUi;
 //! Flow: Notes List (Read) -> Create Note (two-tap input) / Note Detail
 //! (Read + Delete with confirmation).
 class OfflineNotesApp extends Application.AppBase {
+    static const DIAG = false;  // diagnostic: boot straight into the editor
+
     function initialize() {
         AppBase.initialize();
         NoteStore.load();
@@ -19,6 +21,13 @@ class OfflineNotesApp extends Application.AppBase {
 
     //! @return [view, delegate] — the app starts on the notes list.
     function getInitialView() {
+        if (OfflineNotesApp.DIAG) {
+            var editor = new CreateNoteView();
+            // diagnostic: straight into group "5 - 9" (no requestUpdate yet)
+            editor.mGroup = 1;
+            editor.mStep = CreateNoteView.STEP_CHARS;
+            return [editor, new CreateNoteDelegate(editor)] as Array;
+        }
         var view = new NotesListView();
         return [view, new NotesListDelegate(view)] as Array;
     }

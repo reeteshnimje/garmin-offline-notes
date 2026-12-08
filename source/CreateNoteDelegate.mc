@@ -15,6 +15,7 @@ class CreateNoteDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onSelect() as Boolean {
+        UiKit.dbg("DELEGATE onSelect step=" + mView.mStep + " cursor=" + mView.mCursor);
         if (mView.mStep == CreateNoteView.STEP_GROUPS) {
             mView.doAction(:group, mView.mCursor);
         } else {
@@ -46,11 +47,13 @@ class CreateNoteDelegate extends WatchUi.BehaviorDelegate {
 
     function onTap(evt as ClickEvent) as Boolean {
         var c = evt.getCoordinates();
+        UiKit.dbg("DELEGATE onTap " + c[0] + "," + c[1]);
         return mView.handleTap(c[0] as Number, c[1] as Number);
     }
 
     function onHold(evt as ClickEvent) as Boolean {
         var c = evt.getCoordinates();
+        UiKit.dbg("DELEGATE onHold " + c[0] + "," + c[1]);
         return mView.handleHold(c[0] as Number, c[1] as Number);
     }
 }

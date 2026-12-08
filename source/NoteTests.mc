@@ -124,6 +124,59 @@ class NoteTests {
     }
 
     (:test)
+    static function testHitRoutingGroupParam(logger as Logger) as Boolean {
+        // Register rects like drawGroups would, then tap the second one.
+        var view = new CreateNoteView();
+        view.addHit(51, 180, 150, 36, :group, 0);
+        view.addHit(215, 180, 150, 36, :group, 1);
+        view.addHit(51, 223, 150, 36, :group, 2);
+        var handled = view.handleTap(280, 198); // inside group 1's rect
+        logger.debug("handled=" + handled + " group=" + view.mGroup + " step=" + view.mStep);
+        return handled && view.mGroup == 1 && view.mStep == CreateNoteView.STEP_CHARS;
+    }
+
+    (:test)
+    static function testHitRoutingCharParam(logger as Logger) as Boolean {
+        // In group 2 (Q-T), tapping the 5th pill must append 'T'.
+        var view = new CreateNoteView();
+        view.mGroup = 2;
+        view.addHit(0, 180, 150, 50, :char, 4);
+        view.handleTap(75, 200);
+        logger.debug("text=" + view.mText + " step=" + view.mStep);
+        return view.mText.equals("T") && view.mStep == CreateNoteView.STEP_GROUPS;
+    }
+
+    (:test)
+    static function testMaxCharsEnforced(logger as Logger) as Boolean {
+        var view = new CreateNoteView();
+        var longText = "";
+        for (var i = 0; i < 140; i++) {
+            longText += "x";
+        }
+        view.mText = longText;
+        view.appendText("y"); // over the limit — must be ignored
+        var ok = view.mText.length() == 140;
+        view.doAction(:space, 0); // space also blocked at the limit
+        ok = ok && (view.mText.length() == 140);
+        return ok;
+    }
+
+    (:test)
+    static function testSaveRejectsBlank(logger as Logger) as Boolean {
+        var view = new CreateNoteView();
+        view.mText = "   ";
+        var before = NoteStore.getCount();
+        view.save();
+        var ok = NoteStore.getCount() == before; // blank note not stored
+        view.mText = "  hello  ";
+        view.save();
+        ok = ok && (NoteStore.getCount() == before + 1);
+        ok = ok && NoteStore.getNote(0).mText.equals("hello"); // trimmed
+        NoteStore.deleteNote(0);
+        return ok && NoteStore.getCount() == before;
+    }
+
+    (:test)
     static function testTrim(logger as Logger) as Boolean {
         var ok = UiKit.trim("  hello  ").equals("hello");
         ok = ok && UiKit.trim("   ").equals("");

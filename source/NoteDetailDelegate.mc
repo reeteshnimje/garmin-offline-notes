@@ -22,12 +22,14 @@ class NoteDetailDelegate extends WatchUi.BehaviorDelegate {
         return mView.cancelAction();
     }
 
-    // UP / DOWN have no function on the detail screen — swallow them.
+    // UP / DOWN scroll long notes.
     function onPreviousPage() as Boolean {
+        mView.scrollLines(-1);
         return true;
     }
 
     function onNextPage() as Boolean {
+        mView.scrollLines(1);
         return true;
     }
 
