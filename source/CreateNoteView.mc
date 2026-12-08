@@ -218,7 +218,7 @@ class CreateNoteView extends WatchUi.View {
         var cx = w / 2;
         mHits = [];
 
-        dc.setFill(Palette.BG);
+        dc.setFill(UiKit.opaque(Palette.BG));
         dc.fillRectangle(0, 0, w, h);
 
         drawEditorTop(dc, cx, mStep == STEP_GROUPS);

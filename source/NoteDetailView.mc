@@ -74,7 +74,7 @@ class NoteDetailView extends WatchUi.View {
         var cx = w / 2;
         mHits = [];
 
-        dc.setFill(Palette.BG);
+        dc.setFill(UiKit.opaque(Palette.BG));
         dc.fillRectangle(0, 0, w, h);
 
         if (mConfirming) {
@@ -112,7 +112,7 @@ class NoteDetailView extends WatchUi.View {
         }
         UiKit.text(dc, tx, ty - 6 + 10, Graphics.FONT_TINY, stamp, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT_DIM);
         // Red accent dot sitting on the top border of the card.
-        dc.setFill(Palette.RED);
+        dc.setFill(UiKit.opaque(Palette.RED));
         dc.fillCircle(cardX + cardW * 42 / 100, cardY, 5);
 
         // Glowing DELETE NOTE capsule with trash icon.

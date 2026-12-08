@@ -15,6 +15,14 @@ class UiKit {
     //! Corner radius for card-style rounded rectangles.
     static const CARD_RADIUS = 14;
 
+    //! Palette colors are 24-bit RGB (0xRRGGBB) — the format setColor()
+    //! expects. But the modern setFill()/setStroke() take 32-bit 0xAARRGGBB,
+    //! so a raw 24-bit value reads as alpha 0x00 = fully transparent
+    //! (fills silently paint nothing). Force full opacity for shape colors.
+    static function opaque(color) {
+        return 0xFF000000 | color;
+    }
+
     //! Half-width of the usable chord at vertical position y, or 0 when the
     //! row falls outside the safe circle.
     static function chordHalf(dc, y) {
@@ -30,8 +38,8 @@ class UiKit {
     //! Stadium pill: fill + border, fully rounded ends.
     static function pill(dc, x, y, w, h, fill, stroke) {
         var r = h / 2;
-        dc.setFill(fill);
-        dc.setStroke(stroke);
+        dc.setFill(opaque(fill));
+        dc.setStroke(opaque(stroke));
         dc.fillRoundedRectangle(x, y, w, h, r);
         dc.drawRoundedRectangle(x, y, w, h, r);
     }
@@ -40,15 +48,15 @@ class UiKit {
     //! actions: cyan CTAs, selection highlight, delete.
     static function glowPill(dc, x, y, w, h, fill, stroke, glowFill) {
         var r = h / 2;
-        dc.setFill(glowFill);
+        dc.setFill(opaque(glowFill));
         dc.fillRoundedRectangle(x - 3, y - 3, w + 6, h + 6, r + 3);
         pill(dc, x, y, w, h, fill, stroke);
     }
 
     //! Card-style rounded rectangle (fixed radius, like the note rows).
     static function card(dc, x, y, w, h, fill, stroke) {
-        dc.setFill(fill);
-        dc.setStroke(stroke);
+        dc.setFill(opaque(fill));
+        dc.setStroke(opaque(stroke));
         dc.fillRoundedRectangle(x, y, w, h, CARD_RADIUS);
         dc.drawRoundedRectangle(x, y, w, h, CARD_RADIUS);
     }
@@ -85,7 +93,7 @@ class UiKit {
         x += titleW;
         if (suffix != null) {
             x += 9;
-            dc.setFill(Palette.TEXT_DIM);
+            dc.setFill(opaque(Palette.TEXT_DIM));
             dc.fillCircle(x, y + fh / 2 - 1, 2);
             x += 11;
             text(dc, x, y, font, suffix, Graphics.TEXT_JUSTIFY_LEFT, suffixColor);
@@ -109,14 +117,14 @@ class UiKit {
 
     //! Small filled document icon with a folded corner and text lines.
     static function docIcon(dc, x, y, s) {
-        dc.setFill(Palette.ICON);
+        dc.setFill(opaque(Palette.ICON));
         dc.fillRoundedRectangle(x, y, s, s + 2, 2);
         var f = s * 0.38;
-        dc.setFill(Palette.BG);
+        dc.setFill(opaque(Palette.BG));
         dc.fillPolygon([[x + s - f, y], [x + s, y], [x + s, y + f]]);
-        dc.setFill(Palette.ICON_FOLD);
+        dc.setFill(opaque(Palette.ICON_FOLD));
         dc.fillPolygon([[x + s - f, y], [x + s, y + f], [x + s - f, y + f]]);
-        dc.setFill(Palette.BG);
+        dc.setFill(opaque(Palette.BG));
         var h = s + 2;
         dc.fillRectangle(x + 3, y + h * 55 / 100, s - 6, 2);
         dc.fillRectangle(x + 3, y + h * 74 / 100, s - 6, 2);
@@ -125,7 +133,7 @@ class UiKit {
     //! Plus sign (for the NEW NOTE action).
     static function plusIcon(dc, cx, cy, size, color) {
         var a = size / 2;
-        dc.setStroke(color);
+        dc.setStroke(opaque(color));
         dc.setPenWidth(3);
         dc.drawLine(cx - a, cy, cx + a, cy);
         dc.drawLine(cx, cy - a, cx, cy + a);
@@ -135,7 +143,7 @@ class UiKit {
     //! Vector checkmark — drawn with strokes so no font glyph is needed.
     static function checkMark(dc, cx, cy, size, color) {
         var a = size / 3;
-        dc.setStroke(color);
+        dc.setStroke(opaque(color));
         dc.setPenWidth(4);
         dc.drawLine(cx - a, cy, cx - a / 3, cy + a);
         dc.drawLine(cx - a / 3, cy + a, cx + a, cy - a);
@@ -145,7 +153,7 @@ class UiKit {
     //! Trash can (delete action).
     static function trashIcon(dc, cx, cy, size, color) {
         var w = size / 2;
-        dc.setStroke(color);
+        dc.setStroke(opaque(color));
         dc.setPenWidth(2);
         dc.drawLine(cx - w - 1, cy - size * 28 / 100, cx + w + 1, cy - size * 28 / 100);
         dc.drawLine(cx - w, cy - size * 16 / 100, cx - w + 2, cy + size * 36 / 100);
@@ -158,7 +166,7 @@ class UiKit {
 
     //! Circle with an X (DEL utility button).
     static function circleXIcon(dc, cx, cy, r, color) {
-        dc.setStroke(color);
+        dc.setStroke(opaque(color));
         dc.setPenWidth(2);
         dc.drawCircle(cx, cy, r);
         var d = r * 45 / 100;
@@ -169,7 +177,7 @@ class UiKit {
 
     //! Spacebar glyph (SPACE utility button).
     static function spaceBarIcon(dc, cx, cy, color) {
-        dc.setStroke(color);
+        dc.setStroke(opaque(color));
         dc.setPenWidth(2);
         dc.drawRoundedRectangle(cx - 8, cy - 2, 16, 5, 2);
         dc.setPenWidth(1);
@@ -177,10 +185,10 @@ class UiKit {
 
     //! Left arrow: filled head + short shaft.
     static function leftArrow(dc, cx, cy, color) {
-        dc.setStroke(color);
+        dc.setStroke(opaque(color));
         dc.setPenWidth(2);
         dc.drawLine(cx + 5, cy, cx + 9, cy);
-        dc.setFill(color);
+        dc.setFill(opaque(color));
         dc.fillPolygon([[cx - 7, cy], [cx + 5, cy - 6], [cx + 5, cy + 6]]);
         dc.setPenWidth(1);
     }
@@ -190,7 +198,7 @@ class UiKit {
         var s = 10;
         var baseY = up ? cy + 4 : cy - 4;
         var tipY = up ? cy - 5 : cy + 5;
-        dc.setFill(Palette.TEXT_DIM);
+        dc.setFill(opaque(Palette.TEXT_DIM));
         dc.fillPolygon([[cx - s, baseY], [cx + s, baseY], [cx, tipY]]);
     }
 
