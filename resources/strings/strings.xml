@@ -11,7 +11,7 @@
 
     <!-- Create note -->
     <string id="CreateTitle">NEW NOTE</string>
-    <string id="CounterFmt">$1$/$2$</string>
+    <string id="CounterFmt"> $1$/$2$</string>
     <string id="Tap1Prompt">TAP 1: CHOOSE GROUP</string>
     <string id="Tap2Fmt">TAP 2: SELECT $1$ ($2$)</string>
     <string id="BtnGroups">Back to Groups</string>
