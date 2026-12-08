@@ -1,0 +1,9 @@
+<layouts>
+    <!--
+        All screens in this app are custom-drawn in onUpdate(dc) so that every
+        control can be positioned dynamically inside the circular safe area of
+        the FR265 416x416 AMOLED display (see source/UiKit.mc for the chord
+        math). This file intentionally defines no layouts; it is kept so the
+        resources/layouts folder exists and can host future static layouts.
+    -->
+</layouts>

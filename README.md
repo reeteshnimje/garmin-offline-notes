@@ -1,0 +1,120 @@
+# Offline Notes for Garmin Forerunner 265
+
+A 100% offline note-taking Connect IQ watch app in Monkey C for the
+**Garmin Forerunner 265** (416x416 circular AMOLED, touch + 5 buttons).
+
+Create, read, and delete short notes (max **140 characters**) entirely on the
+watch. Notes persist locally in `Toybox.Application.Storage` across app
+restarts — no phone, no network, no permissions.
+
+## Features
+
+- **Notes List (Read)** — newest first, with snippet + timestamp, selection
+  cursor, empty state with a prominent `+ New Note` action.
+- **Create Note** — two-tap circular keyboard:
+  - Step 1: a 4x2 grid of character groups
+    (`0-4` / `5-9` amber, `Q-T` / `Y-P` teal, `A-G` / `H-L` indigo,
+    `Z-V` / `B-.` violet) plus a bottom `DEL` / `SPACE` utility bar.
+  - Step 2: the expanded characters of the tapped group as large pills;
+    tapping a character appends it and returns to step 1.
+  - Live header with `NEW NOTE` + `n / 140` counter, auto-scrolling text box
+    with blinking cursor, and a **green inline save check (✓) attached to the
+    text box** (tap to save; empty notes are rejected with feedback).
+  - Holding `DEL` deletes the last word.
+- **Note Detail (Read)** — full text, word-wrapped inside the circular safe
+  area, plus `DELETE` with an inline `Delete this note? → YES / NO`
+  confirmation so accidental taps never lose a note.
+- Full **touch + physical button** support:
+
+| Screen          | UP / DOWN            | START              | BACK                        | Touch                          |
+|-----------------|----------------------|--------------------|-----------------------------|--------------------------------|
+| Notes list      | move selection       | open selected / `+ New` when empty | exit prompt | tap row to open, tap `+ New Note`, swipe / chevrons to scroll |
+| Create — step 1 | cycle groups         | open highlighted group | back to list            | tap group / DEL / SPACE / ✓    |
+| Create — step 2 | cycle characters     | append + return to step 1 | back to step 1       | tap character / `← Groups`     |
+| Note detail     | —                    | open delete confirm | back to list               | tap `DELETE`                   |
+| Delete confirm  | —                    | YES (delete)        | NO (cancel)                 | tap YES / NO                   |
+
+## Project layout
+
+```
+├── manifest.xml               # app manifest (fr265, watch-app, no permissions)
+├── monkey.jungle              # build jungle -> manifest.xml
+├── resources/
+│   ├── drawables/             # launcher icon (60x60, fr265 requirement)
+│   ├── strings/strings.xml    # all UI strings via Rez.Strings
+│   └── layouts/layouts.xml    # empty by design — screens are custom-drawn
+└── source/
+    ├── NoteApp.mc             # AppBase entry point (starts on the list)
+    ├── Note.mc                # note model (text + timestamp)
+    ├── NoteStore.mc           # storage layer (Application.Storage, offline)
+    ├── KeyGroups.mc           # two-tap keyboard model (8 character groups)
+    ├── Palette.mc             # AMOLED palette (near-black bg, accents)
+    ├── UiKit.mc               # circular layout math + draw/text helpers
+    ├── NotesListView.mc / NotesListDelegate.mc
+    ├── CreateNoteView.mc / CreateNoteDelegate.mc
+    ├── NoteDetailView.mc / NoteDetailDelegate.mc
+    └── NoteTests.mc           # Run No Evil unit tests (build with -t)
+```
+
+Design notes:
+
+- **Circular safe margins** — `UiKit.chordHalf()` computes the usable chord
+  width at any y (`sqrt(R² − dy²)` with an 18px bezel inset) from
+  `dc.getWidth()/getHeight()`; every grid row and pill is sized/positioned
+  from that, so controls never clip against the round bezel.
+- **Storage guards** — `NoteStore.load()` null-checks `getValue` results and
+  keeps the text/timestamp arrays parallel; `MAX_NOTES = 50` guards the
+  storage budget; `MAX_CHARS = 140` is enforced on every append.
+- Everything user-facing lives in `resources/strings/strings.xml` and is
+  loaded via `WatchUi.loadResource(Rez.Strings...)`.
+
+## Build & run
+
+Requirements: [Garmin Connect IQ SDK](https://developer.garmin.com/connect-iq/sdk/)
+(9.x) and a developer key for device builds (`-y path/to/developer_key`;
+generate one with the SDK's "Developer Key Generator" tool). Simulator
+builds don't need a key.
+
+### CLI
+
+```bash
+SDK="$HOME/Library/Application Support/Garmin/ConnectIQ/Sdks/<your-sdk-dir>"
+
+# Build (signed, sideload-able prg for the real watch)
+"$SDK/bin/monkeyc" -f monkey.jungle -d fr265 \
+    -y ~/Documents/developer_key -o bin/OfflineNotes.prg -w
+
+# Launch the simulator, then push the app to it
+"$SDK/bin/connectiq" &
+"$SDK/bin/monkeydo" bin/OfflineNotes.prg fr265
+```
+
+### VS Code
+
+Install the **Monkey C** extension (`garmin.monkey-c`), point it at the SDK,
+then: `Monkey C: Build for Device` / `Monkey C: Start Test Device` (F5) with
+`fr265` as the product.
+
+### Unit tests (Run No Evil)
+
+```bash
+"$SDK/bin/monkeyc" -f monkey.jungle -d fr265 -y ~/Documents/developer_key \
+    -o bin/OfflineNotes-test.prg -w -t
+"$SDK/bin/monkeydo" bin/OfflineNotes-test.prg fr265 -t
+```
+
+Covers storage round-trips (add newest-first, delete-by-index, parallel-array
+integrity), the keyboard model (labels ↔ character sets), timestamp
+formatting, and the text utils (`trim`, `splitWords`).
+
+## Limitations & ideas
+
+- Uppercase-only input (that's the two-tap group design); no edit screen by
+  design (create / read / delete lifecycle).
+- `DEL` word-deletion via long-press is touch-only; SPACE is touch-only too —
+  buttons cover groups/characters per the FR265 five-button layout.
+- Ideas: lowercase mode, edit-existing, export via FIT/Comm, glance view.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

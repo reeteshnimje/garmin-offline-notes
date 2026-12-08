@@ -1,0 +1,14 @@
+# Build output
+bin/
+*.prg
+
+# Generated Rez / IDE caches
+.gen/
+external-mir/
+internal-mir/
+gen/
+
+# OS / editor noise
+.DS_Store
+.vscode/
+*.bak
