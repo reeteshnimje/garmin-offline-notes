@@ -23,7 +23,8 @@ class UiKit {
     static const CARD_RADIUS = 14;
 
     //! Temporary diagnostics (stdout via System.println in the simulator).
-    static const DEBUG = true;
+    //! Keep false for store/release builds.
+    static const DEBUG = false;
     static var mDumped = false;
 
     static function dbg(msg) as Void {
