@@ -244,6 +244,23 @@ class NoteTests {
     }
 
     (:test)
+    static function testHoldActsAsTapOnConfirmYes(logger as Logger) as Boolean {
+        // Regression: a slow press ("hold") on YES used to fall through to
+        // the system SELECT fallback (focused pill = NO) and cancel instead
+        // of deleting. A hold must act as a tap on the same control.
+        NoteStore.addNote("held yes");
+        var view = new NoteDetailView(0);
+        var before = NoteStore.getCount();
+        view.doAction(:delete, 0);  // enter confirmation
+        // Rects as drawConfirm would register them for the YES pill.
+        view.addHit(70, 183, 146, 46, :confirm_yes, 0);
+        view.addHit(236, 183, 110, 46, :confirm_no, 0);
+        var ok = view.handleHold(140, 205);  // held press inside YES
+        ok = ok && NoteStore.getCount() == before - 1;
+        return ok;
+    }
+
+    (:test)
     static function testConfirmSafeDefault(logger as Logger) as Boolean {
         NoteStore.addNote("doomed");
         var view = new NoteDetailView(0);

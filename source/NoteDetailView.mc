@@ -41,6 +41,14 @@ class NoteDetailView extends WatchUi.View {
         return false;
     }
 
+    //! Long-press forgiveness: a hold acts as a tap on the same control, so
+    //! a slightly slow press on YES / NO / DELETE still does what the user
+    //! meant (an unconsumed hold would otherwise fall through to the
+    //! system's SELECT fallback and cancel the dialog).
+    function handleHold(x, y) as Boolean {
+        return handleTap(x, y);
+    }
+
     function doAction(action, param) as Void {
         if (action == :delete) {
             mConfirming = true;

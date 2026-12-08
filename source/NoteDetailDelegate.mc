@@ -45,4 +45,10 @@ class NoteDetailDelegate extends WatchUi.BehaviorDelegate {
         var c = evt.getCoordinates();
         return mView.handleTap(c[0] as Number, c[1] as Number);
     }
+
+    //! A hold must never fall through to SELECT — treat it as a tap.
+    function onHold(evt as ClickEvent) as Boolean {
+        var c = evt.getCoordinates();
+        return mView.handleHold(c[0] as Number, c[1] as Number);
+    }
 }

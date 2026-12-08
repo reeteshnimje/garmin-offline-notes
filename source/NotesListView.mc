@@ -40,6 +40,13 @@ class NotesListView extends WatchUi.View {
         return false;
     }
 
+    //! Long-press forgiveness: a hold acts as a tap on the same control
+    //! (open note / + NEW NOTE / scroll) so slow presses never fall through
+    //! to the system's SELECT fallback.
+    function handleHold(x, y) as Boolean {
+        return handleTap(x, y);
+    }
+
     //! Actions shared by touch and physical buttons.
     function doAction(action, param) as Void {
         if (action == :new_note) {

@@ -43,6 +43,12 @@ class NotesListDelegate extends WatchUi.BehaviorDelegate {
         return mView.handleTap(c[0] as Number, c[1] as Number);
     }
 
+    //! A hold must never fall through to SELECT — treat it as a tap.
+    function onHold(evt as ClickEvent) as Boolean {
+        var c = evt.getCoordinates();
+        return mView.handleHold(c[0] as Number, c[1] as Number);
+    }
+
     function onSwipe(evt as SwipeEvent) as Boolean {
         var d = evt.getDirection();
         if (d == WatchUi.SWIPE_UP) {
