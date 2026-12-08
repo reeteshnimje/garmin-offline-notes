@@ -14,13 +14,11 @@ class CreateNoteDelegate extends WatchUi.BehaviorDelegate {
         mView = view;
     }
 
+    //! START button: activate whatever the button cursor is on (group,
+    //! character, SAVE, DEL or SPACE — all are in the cycle).
     function onSelect() as Boolean {
         UiKit.dbg("DELEGATE onSelect step=" + mView.mStep + " cursor=" + mView.mCursor);
-        if (mView.mStep == CreateNoteView.STEP_GROUPS) {
-            mView.doAction(:group, mView.mCursor);
-        } else {
-            mView.doAction(:char, mView.mCursor);
-        }
+        mView.selectFocused();
         return true;
     }
 

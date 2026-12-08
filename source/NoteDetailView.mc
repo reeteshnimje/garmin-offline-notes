@@ -16,6 +16,7 @@ class NoteDetailView extends WatchUi.View {
     var mLineCount = 0;   // total wrapped lines (cached from the last paint)
     var mShownLines = 0;  // lines visible in the card
     var mConfirming = false;
+    var mConfirmSel = 0;  // 0 = NO (safe default), 1 = YES
     var mHits as Array = [];
 
     function initialize(index) {
@@ -43,12 +44,15 @@ class NoteDetailView extends WatchUi.View {
     function doAction(action, param) as Void {
         if (action == :delete) {
             mConfirming = true;
+            mConfirmSel = 0;  // safe default: NO
             mScroll = 0;
             WatchUi.requestUpdate();
         } else if (action == :confirm_yes) {
+            mConfirmSel = 1;
             NoteStore.deleteNote(mIndex);
             WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
         } else if (action == :confirm_no) {
+            mConfirmSel = 0;
             mConfirming = false;
             WatchUi.requestUpdate();
         } else if (action == :back) {
@@ -76,13 +80,20 @@ class NoteDetailView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    //! START button: open confirmation, or confirm while confirming.
+    //! START button: open confirmation, or activate the focused YES/NO.
     function selectAction() as Void {
         if (mConfirming) {
-            doAction(:confirm_yes, 0);
+            doAction((mConfirmSel == 1) ? :confirm_yes : :confirm_no, 0);
         } else {
             doAction(:delete, 0);
         }
+    }
+
+    //! UP / DOWN toggle the YES / NO focus while confirming; they scroll
+    //! the note otherwise.
+    function moveConfirmSel(delta) as Void {
+        mConfirmSel = (mConfirmSel == 0) ? 1 : 0;
+        WatchUi.requestUpdate();
     }
 
     //! BACK button: cancel confirmation if confirming, else let the system pop.
@@ -221,11 +232,20 @@ class NoteDetailView extends WatchUi.View {
         var yesX = cx - total / 2;
         var noX = yesX + yesW + gap;
 
-        UiKit.glowPill(dc, yesX, py, yesW, ph, Palette.CARD_HI, Palette.RED, Palette.RED_GLOW);
+        // Focused pill (button cursor) gets the cyan focus ring + glow.
+        if (mConfirmSel == 1) {
+            UiKit.glowPill(dc, yesX, py, yesW, ph, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
+        } else {
+            UiKit.pill(dc, yesX, py, yesW, ph, Palette.CARD_HI, Palette.RED);
+        }
         UiKit.textCentered(dc, yesX + yesW / 2, UiKit.labelY(py, ph, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, yesLabel, Palette.RED);
         addHit(yesX, py, yesW, ph, :confirm_yes, 0);
 
-        UiKit.pill(dc, noX, py, noW, ph, Palette.CARD, Palette.BORDER);
+        if (mConfirmSel == 0) {
+            UiKit.glowPill(dc, noX, py, noW, ph, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
+        } else {
+            UiKit.pill(dc, noX, py, noW, ph, Palette.CARD, Palette.BORDER);
+        }
         UiKit.textCentered(dc, noX + noW / 2, UiKit.labelY(py, ph, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, noLabel, Palette.TEXT);
         addHit(noX, py, noW, ph, :confirm_no, 0);
     }

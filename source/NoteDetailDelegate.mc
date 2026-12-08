@@ -22,14 +22,22 @@ class NoteDetailDelegate extends WatchUi.BehaviorDelegate {
         return mView.cancelAction();
     }
 
-    // UP / DOWN scroll long notes.
+    // UP / DOWN: toggle the YES/NO focus while confirming; scroll otherwise.
     function onPreviousPage() as Boolean {
-        mView.scrollLines(-1);
+        if (mView.mConfirming) {
+            mView.moveConfirmSel(-1);
+        } else {
+            mView.scrollLines(-1);
+        }
         return true;
     }
 
     function onNextPage() as Boolean {
-        mView.scrollLines(1);
+        if (mView.mConfirming) {
+            mView.moveConfirmSel(1);
+        } else {
+            mView.scrollLines(1);
+        }
         return true;
     }
 

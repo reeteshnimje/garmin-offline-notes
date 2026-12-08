@@ -13,7 +13,7 @@ class NotesListView extends WatchUi.View {
     static const ROW_H = 78;
     static const ROW_GAP = 6;
 
-    var mSelected = 0;  // selected note index in the store
+    var mSelected = 0;  // selected note index; -1 = the "+ NEW NOTE" CTA
     var mTop = 0;       // first visible row index
     var mHits as Array = [];  // hit-test rects refreshed every paint
 
@@ -58,9 +58,10 @@ class NotesListView extends WatchUi.View {
         }
     }
 
-    //! START button / tapping the list when empty.
+    //! START button: open the focused note, or create when the "+ NEW NOTE"
+    //! CTA (selection -1) is focused / the list is empty.
     function selectAction() as Void {
-        if (NoteStore.getCount() == 0) {
+        if (NoteStore.getCount() == 0 || mSelected < 0) {
             doAction(:new_note, 0);
         } else {
             doAction(:open, mSelected);
@@ -73,8 +74,8 @@ class NotesListView extends WatchUi.View {
             return;
         }
         mSelected += delta;
-        if (mSelected < 0) {
-            mSelected = 0;
+        if (mSelected < -1) {
+            mSelected = -1;  // -1 = "+ NEW NOTE" (always reachable by UP)
         }
         if (mSelected > count - 1) {
             mSelected = count - 1;
@@ -106,6 +107,11 @@ class NotesListView extends WatchUi.View {
     }
 
     private function ensureVisible() as Void {
+        if (mSelected < 0) {
+            // CTA focus: it is always visible at the top of the screen.
+            clampTop();
+            return;
+        }
         if (mSelected < mTop) {
             mTop = mSelected;
         }
@@ -150,11 +156,12 @@ class NotesListView extends WatchUi.View {
         }
 
         // The store may have changed underneath us (add/delete) — re-clamp.
+        // (mSelected == -1 is the CTA and always valid.)
         if (mSelected > count - 1) {
             mSelected = count - 1;
         }
-        if (mSelected < 0) {
-            mSelected = 0;
+        if (mSelected < -1) {
+            mSelected = -1;
         }
         clampTop();
 
@@ -174,7 +181,8 @@ class NotesListView extends WatchUi.View {
         }
     }
 
-    //! Glowing cyan "+ NEW NOTE" capsule, width from measured content.
+    //! Cyan "+ NEW NOTE" capsule, width from measured content. The glow
+    //! ring shows when it is the focused control (button cursor == -1).
     private function drawNewNoteCta(dc, cx) as Void {
         var label = UiKit.str(Rez.Strings.BtnNewNote);
         var labelW = dc.getTextWidthInPixels(label, Graphics.FONT_XTINY);
@@ -186,7 +194,12 @@ class NotesListView extends WatchUi.View {
             pw = maxW;
         }
         var py = 70;
-        UiKit.glowPill(dc, cx - pw / 2, py, pw, ph, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
+        var focused = (mSelected < 0);
+        if (focused) {
+            UiKit.glowPill(dc, cx - pw / 2, py, pw, ph, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
+        } else {
+            UiKit.pill(dc, cx - pw / 2, py, pw, ph, Palette.CARD, Palette.CYAN);
+        }
         var x0 = cx - content / 2;
         var cy = py + ph / 2;
         UiKit.plusIcon(dc, x0 + 10, cy, 20, Palette.CYAN);

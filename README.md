@@ -28,11 +28,16 @@ restarts — no phone, no network, no permissions.
 
 | Screen          | UP / DOWN            | START              | BACK                        | Touch                          |
 |-----------------|----------------------|--------------------|-----------------------------|--------------------------------|
-| Notes list      | move selection       | open selected / `+ New` when empty | exit prompt | tap row to open, tap `+ New Note`, swipe / chevrons to scroll |
-| Create — step 1 | cycle groups         | open highlighted group | back to list            | tap group / DEL / SPACE / ✓    |
+| Notes list      | move selection (top stop = `+ New Note`) | open selected / create | exit prompt | tap row to open, tap `+ New Note`, swipe / chevrons to scroll |
+| Create — step 1 | cycle SAVE → 8 groups → DEL → SPACE | activate focused control | back to list | tap group / DEL / SPACE / ✓ (hold DEL = delete word) |
 | Create — step 2 | cycle characters     | append + return to step 1 | back to step 1       | tap character / `← Groups`     |
-| Note detail     | —                    | open delete confirm | back to list               | tap `DELETE`                   |
-| Delete confirm  | —                    | YES (delete)        | NO (cancel)                 | tap YES / NO                   |
+| Note detail     | scroll long notes (YES/NO focus while confirming) | open delete confirm / activate focused | back to list | tap `DELETE` / chevron zones   |
+| Delete confirm  | toggle YES / NO      | activate focused (default NO) | cancel           | tap YES / NO                   |
+
+Every control on every screen is reachable with the buttons alone —
+touch is never required. (One exception: deleting a whole word via the
+DEL long-press is touch-only; with buttons, press START on DEL
+repeatedly.)
 
 ## Project layout
 
@@ -141,8 +146,8 @@ simulator captures (`assets/raw/`) composited into the device frame by
 
 - Uppercase-only input (that's the two-tap group design); no edit screen by
   design (create / read / delete lifecycle).
-- `DEL` word-deletion via long-press is touch-only; SPACE is touch-only too —
-  buttons cover groups/characters per the FR265 five-button layout.
+- Word-deletion (DEL long-press) is the only touch-only gesture; everything
+  else is fully operable with the five buttons.
 - Ideas: lowercase mode, edit-existing, export via FIT/Comm, glance view.
 
 ## License

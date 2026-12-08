@@ -22,6 +22,15 @@ class CreateNoteView extends WatchUi.View {
     static const STEP_GROUPS = 1;
     static const STEP_CHARS = 2;
 
+    //! Button cursor stops in step 1, in visual (top-to-bottom) order:
+    //! SAVE lives inside the text box, then the 8 group pills (cursor
+    //! values 1..8 = groups 0..7), then the utility bar. Every control on
+    //! this screen is reachable with the buttons alone.
+    static const CTRL_SAVE = 0;
+    static const CTRL_DEL = 9;
+    static const CTRL_SPACE = 10;
+    static const CTRL_COUNT = 11;
+
     var mStep = STEP_GROUPS;
     var mGroup = 0;    // active group (step 2)
     var mCursor = 0;   // highlighted group / character (button navigation)
@@ -104,15 +113,20 @@ class CreateNoteView extends WatchUi.View {
         return false;
     }
 
-    //! Actions shared by touch and physical buttons.
+    //! Actions shared by touch and physical buttons. Touch activations move
+    //! the button cursor to the same control, so a later START (or the next
+    //! button session) continues from where the user last interacted.
     function doAction(action, param) as Void {
         if (action == :save) {
+            mCursor = CTRL_SAVE;
             save();
         } else if (action == :del) {
+            mCursor = CTRL_DEL;
             deleteLast();
         } else if (action == :del_word) {
             deleteWord();
         } else if (action == :space) {
+            mCursor = CTRL_SPACE;
             appendText(" ");
         } else if (action == :group) {
             openGroup(param);
@@ -125,8 +139,25 @@ class CreateNoteView extends WatchUi.View {
         }
     }
 
+    //! START button: activate the control the button cursor is on.
+    function selectFocused() as Void {
+        if (mStep == STEP_GROUPS) {
+            if (mCursor == CTRL_SAVE) {
+                save();
+            } else if (mCursor == CTRL_DEL) {
+                deleteLast();
+            } else if (mCursor == CTRL_SPACE) {
+                appendText(" ");
+            } else if (mCursor >= 1 && mCursor <= 8) {
+                openGroup(mCursor - 1);
+            }
+        } else {
+            doAction(:char, mCursor);
+        }
+    }
+
     function moveCursor(delta) as Void {
-        var size = (mStep == STEP_GROUPS) ? KeyGroups.size() : KeyGroups.chars(mGroup).size();
+        var size = (mStep == STEP_GROUPS) ? CTRL_COUNT : KeyGroups.chars(mGroup).size();
         if (size == 0) {
             return;
         }
@@ -151,7 +182,7 @@ class CreateNoteView extends WatchUi.View {
 
     private function backToGroups() as Void {
         mStep = STEP_GROUPS;
-        mCursor = mGroup;
+        mCursor = mGroup + 1;  // control index of the group we came from
         mCursorOn = true;
         WatchUi.requestUpdate();
     }
@@ -271,6 +302,9 @@ class CreateNoteView extends WatchUi.View {
         var textR = boxX + boxW - 14;
         if (withSave) {
             // Green inline save, sized from its content, inside the box.
+            // Focused (button cursor) = cyan focus ring + glow, like every
+            // other control in the app's selection language.
+            var saveSel = (mCursor == CTRL_SAVE);
             var saveLabel = UiKit.str(Rez.Strings.BtnSave);
             var saveW = dc.getTextWidthInPixels(saveLabel, Graphics.FONT_XTINY);
             var content = 12 + 4 + saveW;
@@ -278,7 +312,11 @@ class CreateNoteView extends WatchUi.View {
             var sh = 42;
             var sx = boxX + boxW - sw - 6;
             var sy = boxY + (boxH - sh) / 2;
-            UiKit.pill(dc, sx, sy, sw, sh, Palette.GREEN_FILL, Palette.GREEN);
+            if (saveSel) {
+                UiKit.glowPill(dc, sx, sy, sw, sh, Palette.GREEN_FILL, Palette.CYAN, Palette.CYAN_GLOW);
+            } else {
+                UiKit.pill(dc, sx, sy, sw, sh, Palette.GREEN_FILL, Palette.GREEN);
+            }
             var ux = sx + (sw - content) / 2;
             var ucy = sy + sh / 2;
             UiKit.checkMark(dc, ux + 6, ucy, 12, Palette.GREEN);
@@ -329,7 +367,7 @@ class CreateNoteView extends WatchUi.View {
             }
             var x = (col == 0) ? cx - pw - colGap / 2 : cx + colGap / 2;
             var accent = KeyGroups.rowAccent(row);
-            var sel = (g == mCursor);
+            var sel = (mCursor == g + 1);  // groups occupy cursor stops 1..8
             var fill = sel ? Palette.CARD_HI : Palette.CARD;
             var border = sel ? Palette.CYAN : accent;
             if (sel) {
@@ -375,7 +413,11 @@ class CreateNoteView extends WatchUi.View {
         var spaceX = cx + 5;
         var cy = y + pillH / 2;
 
-        UiKit.pill(dc, delX, y, delW, pillH, Palette.CARD, Palette.BORDER);
+        if (mCursor == CTRL_DEL) {
+            UiKit.glowPill(dc, delX, y, delW, pillH, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
+        } else {
+            UiKit.pill(dc, delX, y, delW, pillH, Palette.CARD, Palette.BORDER);
+        }
         var dx0 = delX + (delW - delContent) / 2;
         if (useIcons) {
             UiKit.circleXIcon(dc, dx0 + 8, cy, 8, Palette.TEXT);
@@ -385,7 +427,11 @@ class CreateNoteView extends WatchUi.View {
         }
         addHit(delX, y, delW, pillH, :del, 0);
 
-        UiKit.pill(dc, spaceX, y, spaceW, pillH, Palette.CARD, Palette.BORDER);
+        if (mCursor == CTRL_SPACE) {
+            UiKit.glowPill(dc, spaceX, y, spaceW, pillH, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
+        } else {
+            UiKit.pill(dc, spaceX, y, spaceW, pillH, Palette.CARD, Palette.BORDER);
+        }
         var sx0 = spaceX + (spaceW - spaceContent) / 2;
         if (useIcons) {
             UiKit.text(dc, sx0, UiKit.labelY(y, pillH, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, spaceLabel, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
