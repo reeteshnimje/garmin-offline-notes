@@ -7,10 +7,104 @@ the full feature/architecture description — it is kept up to date.
 
 ## Current state (as of this handover)
 
-**Committed through 2026-12-26** — working tree clean.
+**Working tree has UNCOMMITTED work** (user directs commits explicitly): the
+note-detail edit / duplicate feature, built on top of everything below.
 
-Most recent: the numeric-keypad feature + digit removal from the letter grid
-(all user-requested, user-approved):
+Most recent (edit + duplicate, all user-requested):
+
+- Note detail now shows a 2x2 icon-button grid, anchored to the screen
+  bottom (card centres in the band 68..246 above it, chord-fitted at its
+  own vertical centre): top row EDIT (pencil, `UiKit.pencilIcon`) + COPY
+  (carbon copy, `UiKit.copyIcon`), bottom row back (arrow) + delete
+  (trash, 60px circles at cx±44, cy 288/354; hit rects + slop = old 72px
+  targets).
+- `NoteDetailView` modes via `CreateNoteView` constructor args
+  `(mode, initialText, editIndex)` — MODE_NEW / MODE_EDIT / MODE_COPY;
+  editor header follows (NEW NOTE / EDIT NOTE / COPY NOTE strings).
+- EDIT save → `NoteStore.updateNote(i, text)` (in-place overwrite, keeps
+  position AND original timestamp — deliberate choice). COPY save →
+  `addNote` prepends, original untouched. BOTH return to the notes list
+  (user's explicit call, rev 2): `NoteDetailView.openEditor` uses
+  `WatchUi.switchToView` ("pop the current View and push a new one", per
+  api.debug.xml), so the editor REPLACES the detail on the stack
+  ([list, editor]); the editor's save/back pops straight to the list.
+  (Rev 1 pushed the editor on top of the detail and popped back to it —
+  replaced. The mDetail index-bump handoff is gone; SDK 9.2 still has no
+  `popToView`, switchToView is the supported way.)
+- Light button cursor on the detail screen: UP/DOWN scroll long notes as
+  before; on short notes they cycle a 4-stop cursor (edit, copy, back,
+  delete; cyan ring on focus; default stop = DELETE so a plain START
+  still opens the delete confirm). Taps/START engage the cursor on the
+  control they activate (app-wide convention). Edit/copy on long notes
+  are touch-only (documented in README exceptions).
+- Long-note display fixes (both user-reported, rev 3):
+  - Card overflow: `MAX_LINES` const deleted; lines-per-page is derived
+    from the card band (cardTop 68, cardBot 244 — 244 not 246 so the
+    scroll-down chevron's hit rect bottom (≤256) can't tie-steal taps
+    from the button rects at 258). Body font adapts: TINY while the note
+    wraps to ≤2 lines, XTINY pages of three otherwise (3 TINY lines
+    can't fit the band: 3*51+50=203 > 176; XTINY: 3*42+50=176 exactly).
+    `maxLines = (regionH - stampH - 16) / lineH`.
+  - Unspaced-run overflow: `UiKit.wrapLines` now hard-breaks words wider
+    than maxW — flush cur, then emit the largest fitting prefix as its
+    own line (`UiKit.fitPrefix`, binary search over prefix length; width
+    is monotonic; returns >= 1 so it can't stall) and re-feed the
+    remainder into the greedy flow. Benefits the delete-confirm snippet
+    too. NOT unit-tested (needs a live Dc; only `Layer.getDc` exists in
+    SDK 9.2, no `WatchUi.getDc`) — user verifies visually.
+  - Top-corner clipping (rev 4, user-reported: 3-line card's top corners
+    slightly off the glass): the width fit used the chord at the card's
+    CENTRE, but the card's top edge sits higher where the circle is
+    narrower (3-line spans y 68..244; chord at y=68 is only ~257px vs the
+    ~350px centre fit). Fit now samples the chord at the corner arcs'
+    latitude (edge ± CARD_RADIUS, where the outline first reaches full
+    width) of whichever edge is farther from screen centre, minus a
+    12px/side buffer (-24 total, was -16). 4-pass wrap→fit loop (was 2):
+    a narrower width can wrap to more lines → taller card → lower top
+    edge → refit; converges because width only shrinks and cardH is
+    capped by the band. Resulting widths: 3-line 260px, 2-line 293,
+    1-line 318 (XTINY); all corners ≥12px inside the bezel at every
+    latitude (verified by hand against chord math). Buttons untouched —
+    user's arc-grid idea not needed; O(1) per pass, no latency concern.
+  - List scroll-up chevron overlapped the top row (rev 5, user-reported,
+    ~2px of the glyph sat on the row card — the CTA/row gap was 8px, the
+    glyph is 10): CTA moved y 70 → 66 (availW yc 97 → 93), chevron cy
+    rowTop-2 → rowTop-6 (=126; glyph 121..130, clear of pill bottom 119
+    and row top 132), hit rect top 118 → 120 (ties on the row strip go
+    to the row, which is added first). Effective chevron-only tap zone
+    grew 8 → 12 rows. Down chevron untouched (hangs clear below row 378).
+    NOT visually verified (user tests that).
+  - Rev 6 (user rejected rev 5's tight clearances): list rows moved DOWN
+    10px (rowTop 132 → 142) and the down chevron moves WITH the rows
+    (cyDown row-anchored, not h-28: 388 → 398, same 6px gap below the
+    bottom card). Rule the user set: the up chevron's padding above (CTA
+    bottom edge 119) and below (first row top 142) must EQUAL the down
+    chevron's gap below the bottom card (6px). So up chevron cy 131
+    (glyph 126..135, 6px both sides), CTA stays at py 66. Up hit rect
+    125..148 (chevron-only tap zone 17 rows, ties on 142..148 go to the
+    row — added first). Third card crops a bit more into the bezel —
+    user explicitly okayed. NOT visually verified (user tests that).
+- Tests: 32/32 Run No Evil pass (5 new: updateNote overwrite, edit-save,
+  copy-save + index bump, cursor cycle, START-default-still-deletes).
+  NOT yet visually verified in the simulator (user tests that).
+
+Previous feature: the step-2 dice-pip layouts (user-requested):
+
+- `CreateNoteView.charRowPlan(n)` returns the step-2 row distribution:
+  5 chars → [2,1,2], 4 chars → [2,0,2] (blank middle row keeps its slot
+  in the vertical rhythm), EXCEPT the last group (BNM., 9 chars) which
+  keeps the generic packing [3,3,3] via the fallback (perRow 2 if n<=5
+  else 3). `drawChars` iterates the plan; a 0-entry row skips drawing but
+  still advances y. Char indices stay in visual top-to-bottom order
+  (running `ci`), so hit rects, button-cursor stops and UP/DOWN cycle
+  needed no changes. Pill sizing untouched — per-row chord clamp still
+  applies, so the lowest pair in a 3-row plan clamps to ~154px vs 170px
+  above (round bezel; unavoidable, same rule as everywhere). Back button
+  (fixed at 330) unchanged — 3-row plans end at 320, 10px clear. NOT
+  visually verified (user tests that).
+
+Previous feature: the numeric-keypad + digit removal work (all
+user-requested, user-approved):
 
 - `source/NumPad.mc` — 4x3 keypad model (1-9 / 0 . -), the ONLY digit entry
   (01234/56789 groups deleted from KeyGroups).
@@ -32,9 +126,9 @@ Most recent: the numeric-keypad feature + digit removal from the letter grid
 - `CreateNoteDelegate.onBack`: keypad → letter groups (BACK); letter grid
   keeps the discard guard.
 - Keypad taps append AND stay in keypad mode; draft survives toggles;
-  27/27 Run No Evil tests pass (incl. testKeyGroupsNoDigits); verified by
-  DIAG screenshots of both keypad/letter modes (NoteApp.mc reverted to
-  DIAG=false afterwards).
+  27/27 Run No Evil tests passed at the time (incl. testKeyGroupsNoDigits);
+  verified by DIAG screenshots of both keypad/letter modes (NoteApp.mc
+  reverted to DIAG=false afterwards).
 
 Earlier history (see git log):
 
@@ -73,8 +167,9 @@ Earlier history (see git log):
      the simulator, `assets/screenshot-*.png` re-framed. Icons untouched.
    - README + `docs/store-listing.md` copy updated to match.
 
-**Status**: builds clean (prg + test prg), 27/27 Run No Evil tests pass.
-Everything committed and pushed; the user directs commits/pushes explicitly.
+**Status**: builds clean (prg + test prg), 32/32 Run No Evil tests pass.
+The edit/duplicate feature is UNCOMMITTED in the working tree; the user
+directs commits/pushes explicitly.
 
 ## Build / test (macOS, SDK 9.2.0)
 
