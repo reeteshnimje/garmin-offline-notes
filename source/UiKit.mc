@@ -313,6 +313,77 @@ class UiKit {
         dc.fillRectangle(cx - s * 28 / 100, cy + h * 10 / 100, s * 56 / 100, h * 30 / 100);
     }
 
+    //! Pencil (edit action): a 45-degree pencil — filled body with a tip
+    //! past its lower-left end and an eraser band (BG-colored line, like
+    //! the floppy's cutouts) across the upper-right end.
+    static function pencilIcon(dc, cx, cy, s, color) {
+        var u = s * 36 / 100;  // eraser-end offset from centre (per axis)
+        var v = s * 30 / 100;  // body end before the tip (per axis)
+        var t = s * 12 / 100;  // tip extension past the body end
+        var w = s * 30 / 100;  // body width across
+        var a = w / 2;
+        var ex = cx + u;
+        var ey = cy - u;       // eraser end (top-right)
+        var tx = cx - v;
+        var ty = cy + v;       // body end at the tip (bottom-left)
+        dc.setFill(opaque(color));
+        // Body: a rectangle rotated 45 degrees (corners offset along (1,1)).
+        dc.fillPolygon([
+            [ex + a, ey + a],
+            [tx + a, ty + a],
+            [tx - a, ty - a],
+            [ex - a, ey - a]
+        ]);
+        // Tip triangle, sharing the body's end edge.
+        dc.fillPolygon([
+            [tx + a, ty + a],
+            [tx - a, ty - a],
+            [tx - t, ty + t]
+        ]);
+        // Eraser band across the body near the top-right end.
+        var d = w * 45 / 100;
+        var b = a * 85 / 100;
+        var bx = ex - d;
+        var by = ey + d;
+        dc.setStroke(opaque(Palette.BG));
+        dc.setPenWidth(2);
+        dc.drawLine(bx - b, by - b, bx + b, by + b);
+        dc.setPenWidth(1);
+    }
+
+    //! Carbon copy (duplicate action): two overlapping pages — an outline
+    //! page behind, offset down-left, and a filled page with a folded
+    //! corner + text lines in front, offset up-right (the front page's
+    //! fold sits clear of the outline page, echoing the doc icon).
+    static function copyIcon(dc, cx, cy, s, color) {
+        var w = s * 64 / 100;
+        var h = s * 80 / 100;
+        var off = s * 14 / 100;
+        // Back page (outline), down-left; its top-right part hides behind
+        // the filled front page.
+        var bx = cx - w / 2 - off;
+        var by = cy - h / 2 + off;
+        dc.setStroke(opaque(color));
+        dc.setPenWidth(2);
+        dc.drawRoundedRectangle(bx, by, w, h, 3);
+        dc.setPenWidth(1);
+        // Front page (filled), up-right.
+        var fx = cx - w / 2 + off;
+        var fy = cy - h / 2 - off;
+        dc.setFill(opaque(color));
+        dc.fillRoundedRectangle(fx, fy, w, h, 3);
+        // Folded corner: cut the corner, then paint the flap back.
+        var f = w * 38 / 100;
+        dc.setFill(opaque(Palette.BG));
+        dc.fillPolygon([[fx + w - f, fy], [fx + w, fy], [fx + w, fy + f]]);
+        dc.setFill(opaque(color));
+        dc.fillPolygon([[fx + w - f, fy], [fx + w, fy + f], [fx + w - f, fy + f]]);
+        // Text lines, as on the doc icon.
+        dc.setFill(opaque(Palette.BG));
+        dc.fillRectangle(fx + 4, fy + h * 55 / 100, w - 8, 2);
+        dc.fillRectangle(fx + 4, fy + h * 74 / 100, w - 8, 2);
+    }
+
     //! Left arrow sized for large targets: filled head + thick shaft that
     //! meets the head's base (no gap).
     static function backArrowIcon(dc, cx, cy, s, color) {
@@ -361,13 +432,27 @@ class UiKit {
         return words;
     }
 
-    //! Greedy word wrap within maxW pixels.
+    //! Greedy word wrap within maxW pixels. Words wider than maxW (long
+    //! unspaced runs — timestamps, codes, mashed keyboard) are hard-broken
+    //! at the character boundary that fits, so a line never overflows.
     static function wrapLines(dc, str, font, maxW) as Array {
         var lines = [];
         var words = splitWords(str);
         var cur = "";
         for (var i = 0; i < words.size(); i++) {
             var word = words[i] as String;
+            // Hard-break oversized words: flush the current line, then
+            // emit the largest fitting prefixes until the remainder fits
+            // (which rejoins the normal greedy flow below).
+            while (dc.getTextWidthInPixels(word, font) > maxW) {
+                if (cur.length() > 0) {
+                    lines.add(cur);
+                    cur = "";
+                }
+                var cut = fitPrefix(dc, word, font, maxW);
+                lines.add(word.substring(0, cut));
+                word = word.substring(cut, word.length());
+            }
             var test = (cur.length() == 0) ? word : cur + " " + word;
             if (dc.getTextWidthInPixels(test, font) <= maxW) {
                 cur = test;
@@ -380,6 +465,24 @@ class UiKit {
         }
         lines.add(cur);
         return lines;
+    }
+
+    //! Length of the largest prefix of str that fits maxW pixels. Binary
+    //! search — glyph widths are non-negative, so width is monotonic in
+    //! length. Always >= 1 so the caller can never stall on a width that
+    //! fits nothing (a single glyph wider than maxW still gets emitted).
+    static function fitPrefix(dc, str, font, maxW) as Number {
+        var lo = 1;
+        var hi = str.length() - 1;
+        while (lo <= hi) {
+            var mid = (lo + hi) / 2;
+            if (dc.getTextWidthInPixels(str.substring(0, mid), font) <= maxW) {
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return (hi < 1) ? 1 : hi;
     }
 
     //! Truncate a single line with a trailing "..." to fit maxW pixels.

@@ -12,7 +12,7 @@ Copy the fields below into the developer dashboard at
 
 ## Short description (one line)
 
-> Quick notes on your watch — create, read and delete, 100% offline.
+> Quick notes on your watch — create, read, edit, duplicate and delete, 100% offline.
 
 ## Full description
 
@@ -35,6 +35,8 @@ Copy the fields below into the developer dashboard at
 > • Notes list, newest first, with time stamps (Today / Yesterday / date)
 > • Tap a note to read it full-screen, word-wrapped for the round display
 > • Long notes scroll with UP/DOWN
+> • Edit a note in place, or duplicate it and tweak the copy — both open
+>   the same keyboard with the note's text loaded
 > • Deleting asks first — no lost notes from a stray tap
 > • Full button support: UP/DOWN to move, START to select, BACK to go back
 >

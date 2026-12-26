@@ -22,7 +22,7 @@ class OfflineNotesApp extends Application.AppBase {
     //! @return [view, delegate] — the app starts on the notes list.
     function getInitialView() {
         if (OfflineNotesApp.DIAG) {
-            var editor = new CreateNoteView();
+            var editor = new CreateNoteView(CreateNoteView.MODE_NEW, "", -1);
             // diagnostic: straight into group "5 - 9" (no requestUpdate yet)
             editor.mGroup = 1;
             editor.mStep = CreateNoteView.STEP_CHARS;

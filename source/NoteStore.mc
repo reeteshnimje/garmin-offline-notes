@@ -78,6 +78,18 @@ class NoteStore {
         System.println("NoteStore: deleted note " + i);
     }
 
+    //! Overwrite the text of the note at index i (edit mode). The note
+    //! keeps its place in the list and its original timestamp — a pure
+    //! in-place overwrite, so nothing else in the log moves.
+    static function updateNote(i, text) {
+        if (i < 0 || i >= mNotes.size()) {
+            return;
+        }
+        mNotes[i] = text;
+        save();
+        System.println("NoteStore: updated note " + i);
+    }
+
     static function save() {
         Application.Storage.setValue(KEY_NOTES, mNotes);
         Application.Storage.setValue(KEY_TIMES, mTimes);

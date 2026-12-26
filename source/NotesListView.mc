@@ -49,7 +49,7 @@ class NotesListView extends WatchUi.View {
     //! Actions shared by touch and physical buttons.
     function doAction(action, param) as Void {
         if (action == :new_note) {
-            var editor = new CreateNoteView();
+            var editor = new CreateNoteView(CreateNoteView.MODE_NEW, "", -1);
             WatchUi.pushView(editor, new CreateNoteDelegate(editor), WatchUi.SLIDE_IMMEDIATE);
         } else if (action == :open) {
             openNote(param);
@@ -195,11 +195,13 @@ class NotesListView extends WatchUi.View {
         var content = 20 + 10 + labelW;
         var ph = 54;
         var pw = content + 40;
-        var maxW = UiKit.availW(dc, 97, 8);
+        var maxW = UiKit.availW(dc, 93, 8);
         if (pw > maxW) {
             pw = maxW;
         }
-        var py = 70;
+        // y 66 anchors the top of the list so the CTA/row gap fits the
+        // scroll-up chevron with 6px padding on both sides (see drawRows).
+        var py = 66;
         var x0 = cx - content / 2;
         var cy = py + ph / 2;
         var focused = (mSelected < 0);
@@ -218,7 +220,13 @@ class NotesListView extends WatchUi.View {
     private function drawRows(dc, cx, count) as Void {
         var hFont = Graphics.FONT_XTINY;
         var textH = dc.getFontHeight(hFont);
-        var rowTop = 132;
+        // Row band starts at 142 (10px lower than the CTA bottom edge of
+        // 119 needs on its own): the extra room leaves the scroll-up
+        // chevron 6px of padding against the CTA above AND the first row
+        // below — the same 6px the scroll-down chevron keeps below the
+        // bottom row. The third card crops a little more into the bezel,
+        // which is by design anyway.
+        var rowTop = 142;
         var shown = 0;
         // One uniform width for every row: proportional to the display
         // instead of clamped per-row by the chord. A card whose bottom
@@ -252,16 +260,21 @@ class NotesListView extends WatchUi.View {
             shown++;
         }
         // Scroll affordances: chevrons + tap zones (swiping also scrolls).
-        // Up sits in the gap between the CTA and the first row (same
-        // overlap-the-edge pattern as the detail card); down hangs below
-        // the last row.
+        // Up is centred in the CTA/row gap with 6px padding on both sides
+        // (glyph 126..135; CTA pill ends at 119, first row starts at 142).
+        // Its tap zone starts just above the glyph; taps landing on the
+        // row strip below resolve to the row (hitTest favors the earlier
+        // rect on distance ties). Down hangs below the bottom row with the
+        // same 6px gap (glyph 394..403 vs row bottom edge 387), anchored
+        // to the row — not the screen edge — so it moved down with the
+        // rows. The down chevron only ever shows with all 3 rows drawn.
         if (mTop > 0) {
-            var cyUp = rowTop - 2;
+            var cyUp = rowTop - 11;
             UiKit.chevron(dc, cx, cyUp, true);
-            addHit(cx - 45, cyUp - 12, 90, 24, :page_up, 0);
+            addHit(cx - 45, cyUp - 6, 90, 24, :page_up, 0);
         }
         if (mTop + shown < count) {
-            var cyDown = dc.getHeight() - 28;
+            var cyDown = rowTop + (VISIBLE_ROWS - 1) * (ROW_H + ROW_GAP) + ROW_H + 10;
             UiKit.chevron(dc, cx, cyDown, false);
             addHit(cx - 45, cyDown - 12, 90, 24, :page_down, 0);
         }

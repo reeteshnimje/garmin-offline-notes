@@ -10,20 +10,32 @@ import Toybox.WatchUi;
 //!            characters; digits live only on the numeric keypad) +
 //!            icon-only DEL / SPACE utility keys. The green inline floppy
 //!            SAVE sits inside the right end of the text box.
-//!   Step 2 — the expanded characters of the active group as large pills
-//!            (2/2/1 for five chars, 2/2 for four, 3/3/3 for the symbol
-//!            group); tapping a character appends it and returns to step 1.
+//!   Step 2 — the expanded characters of the active group as large pills,
+//!            in dice-pip layouts that space the keys apart: 2/1/2 for
+//!            five chars, 2/blank/2 for four (the 9-char BNM. symbol
+//!            group keeps its packed 3/3/3 grid); tapping a character
+//!            appends it and returns to step 1.
 //!   NumPad — the "123" circle in the right margin swaps the letter grid
 //!            for a single-tap 4x3 numeric keypad (phone numbers cost one
 //!            tap per digit); "ABC" swaps back. Text, save, back, delete
 //!            and space are shared by both modes.
 //!
-//! Both steps share the NEW NOTE header with a live character counter and
-//! the auto-scrolling text box with a blinking cursor. No prompt lines:
-//! the keys themselves say what they do, and the freed bands go to the
-//! controls.
+//! The editor serves three modes: NEW (blank draft, save prepends a note),
+//! EDIT (opened from the detail screen with the note's text; save
+//! overwrites that note in place) and COPY (a duplicate's text; save
+//! prepends it as a new note and leaves the original untouched). All
+//! three return to the notes list when saved.
+//!
+//! Both steps share the header (NEW NOTE / EDIT NOTE / COPY NOTE + a live
+//! character counter) and the auto-scrolling text box with a blinking
+//! cursor. No prompt lines: the keys themselves say what they do, and the
+//! freed bands go to the controls.
 class CreateNoteView extends WatchUi.View {
     static const MAX_CHARS = 140;
+
+    static const MODE_NEW = 0;
+    static const MODE_EDIT = 1;
+    static const MODE_COPY = 2;
 
     static const STEP_GROUPS = 1;
     static const STEP_CHARS = 2;
@@ -59,6 +71,8 @@ class CreateNoteView extends WatchUi.View {
     var mGroup = 0;    // active group (step 2)
     var mCursor = 0;   // highlighted group / character (button navigation)
     var mText = "";
+    var mMode = MODE_NEW;
+    var mEditIndex = -1;   // note being overwritten (MODE_EDIT only)
     var mCursorOn = true;
     var mFeedback = null;
     var mConfirming = false;  // discard confirmation overlay
@@ -67,8 +81,11 @@ class CreateNoteView extends WatchUi.View {
     var mBlinkTimer = null;
     var mFeedbackTimer = null;
 
-    function initialize() {
+    function initialize(mode as Number, initialText as String, editIndex as Number) {
         View.initialize();
+        mMode = mode;
+        mText = initialText;
+        mEditIndex = editIndex;
         mBlinkTimer = new Timer.Timer();
         mFeedbackTimer = new Timer.Timer();
     }
@@ -340,17 +357,25 @@ class CreateNoteView extends WatchUi.View {
         }
     }
 
-    //! Inline save (green check): rejects whitespace-only text, persists to
-    //! NoteStore and pops back to the notes list.
+    //! Inline save (green check): rejects whitespace-only text, then
+    //! persists per the editor mode and pops. EDIT overwrites the opened
+    //! note in place; NEW / COPY prepend a fresh note (the original stays
+    //! untouched in COPY mode). All three modes return to the notes list:
+    //! the editor always sits directly above the list (NEW is pushed by
+    //! the list; EDIT / COPY replace the detail screen via switchToView).
     function save() as Void {
         var t = UiKit.trim(mText);
         if (t.length() == 0) {
             showFeedback(UiKit.str(Rez.Strings.MsgEmpty));
             return;
         }
-        if (!NoteStore.addNote(t)) {
-            showFeedback(UiKit.str(Rez.Strings.MsgFull));
-            return;
+        if (mMode == MODE_EDIT) {
+            NoteStore.updateNote(mEditIndex, t);
+        } else {
+            if (!NoteStore.addNote(t)) {
+                showFeedback(UiKit.str(Rez.Strings.MsgFull));
+                return;
+            }
         }
         WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
     }
@@ -387,14 +412,25 @@ class CreateNoteView extends WatchUi.View {
         }
     }
 
-    //! Shared top: header (NEW NOTE / transient feedback) and the text
+    //! Header title per editor mode (NEW NOTE / EDIT NOTE / COPY NOTE).
+    private function titleRes() {
+        if (mMode == MODE_EDIT) {
+            return Rez.Strings.EditTitle;
+        }
+        if (mMode == MODE_COPY) {
+            return Rez.Strings.CopyTitle;
+        }
+        return Rez.Strings.CreateTitle;
+    }
+
+    //! Shared top: header (mode title / transient feedback) and the text
     //! box card with blinking cursor. The green inline floppy SAVE lives
     //! inside the right end of the box (step 1 only, per the design).
     private function drawEditorTop(dc, cx, withSave as Boolean) as Void {
         if (mFeedback != null) {
             UiKit.textCentered(dc, cx, 30, Graphics.FONT_XTINY, mFeedback, Palette.AMBER);
         } else {
-            UiKit.headerFit(dc, cx, 30, UiKit.str(Rez.Strings.CreateTitle), null, Palette.TEXT_DIM, true);
+            UiKit.headerFit(dc, cx, 30, UiKit.str(titleRes()), null, Palette.TEXT_DIM, true);
         }
 
         // Text box card (y 68..118).
@@ -634,49 +670,84 @@ class CreateNoteView extends WatchUi.View {
         addHit(spaceX, y, keyW, pillH, :space, 0);
     }
 
+    //! Row plan for step 2, per the active group's char count. The packed
+    //! grids cramp 4-5 keys into two rows and invite mis-taps on the small
+    //! round display, so the letter groups use dice-pip layouts instead
+    //! (user-specified): 5 chars → 2/1/2, 4 chars → 2/blank/2 (an empty
+    //! middle row keeps the top/bottom pairs far apart). Same pill sizes
+    //! and column rhythm as before — only the distribution changes. The
+    //! 9-char BNM. symbol group keeps its packed 3/3/3 grid (nothing to
+    //! space out), and the generic fallback preserves the old 2-per-row
+    //! packing should the groups ever change.
+    private function charRowPlan(n as Number) as Array {
+        var rows = [];
+        if (mGroup != KeyGroups.size() - 1 && n == 5) {
+            rows.add(2);
+            rows.add(1);
+            rows.add(2);
+        } else if (mGroup != KeyGroups.size() - 1 && n == 4) {
+            rows.add(2);
+            rows.add(0);  // blank middle row
+            rows.add(2);
+        } else {
+            var perRow = (n <= 5) ? 2 : 3;
+            var left = n;
+            while (left > 0) {
+                var inRow = (left > perRow) ? perRow : left;
+                rows.add(inRow);
+                left -= inRow;
+            }
+        }
+        return rows;
+    }
+
     //! Step 2: expanded character pills of the active group. No prompt
     //! line — the pills are the group's characters, enlarged with the
-    //! space the prompt used to take.
+    //! space the prompt used to take. Rows follow charRowPlan; a 0-entry
+    //! row is skipped visually (blank middle row) but still advances the
+    //! vertical rhythm. Char indices stay in visual top-to-bottom order,
+    //! so the button cursor (stop == char index) and the hit rects need
+    //! no special casing.
     private function drawChars(dc, cx) as Void {
         var chars = KeyGroups.chars(mGroup) as Array;
         var n = chars.size();
 
-        var perRow = (n <= 5) ? 2 : 3;
-        var rowCount = (n + perRow - 1) / perRow;
+        var rows = charRowPlan(n);
         var pillH = 56;
         var gap = 6;
         var top = 140;
         var colGap = 12;
         var font = Graphics.FONT_TINY;
 
-        for (var r = 0; r < rowCount; r++) {
-            var inRow = n - r * perRow;
-            if (inRow > perRow) {
-                inRow = perRow;
-            }
+        var ci = 0;  // first char index of the current row
+        for (var r = 0; r < rows.size(); r++) {
+            var inRow = rows[r] as Number;
             var y = top + r * (pillH + gap);
-            var center = y + pillH / 2;
-            var avail = UiKit.availW(dc, center, 10);
-            var pw = 170;
-            if (pw * inRow + (inRow - 1) * colGap > avail) {
-                pw = (avail - (inRow - 1) * colGap) / inRow;
-            }
-            if (inRow == 1 && pw > 170) {
-                pw = 170;
-            }
-            var rowW = inRow * pw + (inRow - 1) * colGap;
-            var x0 = cx - rowW / 2;
-            for (var c = 0; c < inRow; c++) {
-                var idx = r * perRow + c;
-                var x = x0 + c * (pw + colGap);
-                var sel = (idx == mCursor);
-                if (sel) {
-                    UiKit.glowPill(dc, x, y, pw, pillH, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
-                } else {
-                    UiKit.pill(dc, x, y, pw, pillH, Palette.CARD, Palette.BORDER);
+            if (inRow > 0) {
+                var center = y + pillH / 2;
+                var avail = UiKit.availW(dc, center, 10);
+                var pw = 170;
+                if (pw * inRow + (inRow - 1) * colGap > avail) {
+                    pw = (avail - (inRow - 1) * colGap) / inRow;
                 }
-                UiKit.textCentered(dc, x + pw / 2, UiKit.labelY(y, pillH, dc, font), font, chars[idx] as String, Palette.TEXT);
-                addHit(x, y, pw, pillH, :char, idx);
+                if (inRow == 1 && pw > 170) {
+                    pw = 170;
+                }
+                var rowW = inRow * pw + (inRow - 1) * colGap;
+                var x0 = cx - rowW / 2;
+                for (var c = 0; c < inRow; c++) {
+                    var idx = ci + c;
+                    var x = x0 + c * (pw + colGap);
+                    var sel = (idx == mCursor);
+                    if (sel) {
+                        UiKit.glowPill(dc, x, y, pw, pillH, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
+                    } else {
+                        UiKit.pill(dc, x, y, pw, pillH, Palette.CARD, Palette.BORDER);
+                    }
+                    UiKit.textCentered(dc, x + pw / 2, UiKit.labelY(y, pillH, dc, font), font, chars[idx] as String, Palette.TEXT);
+                    addHit(x, y, pw, pillH, :char, idx);
+                }
+                ci += inRow;
             }
         }
 

@@ -4,21 +4,40 @@ import Toybox.Math;
 import Toybox.WatchUi;
 
 //! Note detail view (Read), measurement-driven for the round display: a
-//! card holding the note text (up to 3 lines at once — longer notes scroll
-//! with UP/DOWN or the chevron zones) plus the save timestamp. The card is
-//! vertically centred on the screen and sized in two passes so it uses the
-//! widest chord the circle allows at its height. Two large icon buttons —
-//! back (arrow) and delete (trash) — sit below; delete asks for quick
-//! confirmation (inline overlay — no accidental deletions) first.
+//! card holding the note text (the card is pinned to the band between the
+//! header and the button grid; pages scroll with UP/DOWN or the chevron
+//! zones) plus the save timestamp. Body font adapts to the note: TINY
+//! while the whole note fits two lines, XTINY pages of three for anything
+//! longer. Below the card sits a 2x2 grid of icon buttons — edit (pencil)
+//! and duplicate (carbon copy) on the top row, back (arrow) and delete
+//! (trash) on the bottom row — anchored to the bottom of the screen.
+//! Edit opens the editor with the note's text (save overwrites this note
+//! in place); copy opens the editor with the same text but saves it as a
+//! NEW note at the top of the list, leaving the original untouched. Both
+//! open over the detail screen (switchToView), so saving or backing out
+//! of them lands on the notes list. Delete asks for quick confirmation
+//! (inline overlay) first.
+//!
+//! Buttons: UP/DOWN scroll long notes (as before); on short notes they
+//! move a button cursor over the four circles (cyan ring = focus, START
+//! activates it, default stop = delete so START keeps opening the delete
+//! confirmation). Taps always work directly on any button.
 class NoteDetailView extends WatchUi.View {
-    static const MAX_LINES = 3;
+    // Button-cursor stops over the 2x2 grid, in visual (reading) order.
+    static const CUR_EDIT = 0;
+    static const CUR_COPY = 1;
+    static const CUR_BACK = 2;
+    static const CUR_DEL = 3;
+    static const CUR_COUNT = 4;
 
     var mIndex;
-    var mScroll = 0;      // first visible text line (long notes)
-    var mLineCount = 0;   // total wrapped lines (cached from the last paint)
-    var mShownLines = 0;  // lines visible in the card
+    var mScroll = 0;        // first visible text line (long notes)
+    var mLineCount = 0;     // total wrapped lines (cached from the last paint)
+    var mShownLines = 0;    // lines visible in the card
     var mConfirming = false;
-    var mConfirmSel = 0;  // 0 = NO (safe default), 1 = YES
+    var mConfirmSel = 0;    // 0 = NO (safe default), 1 = YES
+    var mCursor = CUR_DEL;  // default stop = delete (START keeps opening it)
+    var mCursorActive = false;  // ring shows only after UP/DOWN or a tap
     var mHits as Array = [];
 
     function initialize(index) {
@@ -51,7 +70,13 @@ class NoteDetailView extends WatchUi.View {
     }
 
     function doAction(action, param) as Void {
-        if (action == :delete) {
+        if (action == :edit) {
+            openEditor(CreateNoteView.MODE_EDIT, mIndex);
+        } else if (action == :copy) {
+            openEditor(CreateNoteView.MODE_COPY, -1);
+        } else if (action == :delete) {
+            mCursorActive = true;
+            mCursor = CUR_DEL;
             mConfirming = true;
             mConfirmSel = 0;  // safe default: NO
             mScroll = 0;
@@ -65,12 +90,27 @@ class NoteDetailView extends WatchUi.View {
             mConfirming = false;
             WatchUi.requestUpdate();
         } else if (action == :back) {
+            mCursorActive = true;
+            mCursor = CUR_BACK;
             WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
         } else if (action == :scroll_up) {
             scrollLines(-1);
         } else if (action == :scroll_down) {
             scrollLines(1);
         }
+    }
+
+    //! Open the editor over this note — via switchToView, which pops the
+    //! detail and replaces it with the editor, so the view stack stays
+    //! [list, editor] and saving (or backing out) lands on the notes list
+    //! directly. EDIT mode saves back into mIndex; COPY mode prepends a
+    //! fresh note and leaves the original untouched.
+    private function openEditor(mode as Number, editIndex as Number) as Void {
+        mCursorActive = true;
+        mCursor = (mode == CreateNoteView.MODE_EDIT) ? CUR_EDIT : CUR_COPY;
+        var note = NoteStore.getNote(mIndex);
+        var editor = new CreateNoteView(mode, note.mText, editIndex);
+        WatchUi.switchToView(editor, new CreateNoteDelegate(editor), WatchUi.SLIDE_IMMEDIATE);
     }
 
     //! UP / DOWN scroll long notes (line counts cached from the last paint).
@@ -89,17 +129,48 @@ class NoteDetailView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    //! START button: open confirmation, or activate the focused YES/NO.
+    //! START button: activate the focused control when the button cursor
+    //! is live (default stop = delete, so a plain START still opens the
+    //! delete confirmation), else open the confirmation directly.
     function selectAction() as Void {
         if (mConfirming) {
             doAction((mConfirmSel == 1) ? :confirm_yes : :confirm_no, 0);
+        } else if (mCursorActive) {
+            if (mCursor == CUR_EDIT) {
+                doAction(:edit, 0);
+            } else if (mCursor == CUR_COPY) {
+                doAction(:copy, 0);
+            } else if (mCursor == CUR_BACK) {
+                doAction(:back, 0);
+            } else {
+                doAction(:delete, 0);
+            }
         } else {
             doAction(:delete, 0);
         }
     }
 
-    //! UP / DOWN toggle the YES / NO focus while confirming; they scroll
-    //! the note otherwise.
+    //! UP / DOWN on a short note move the button cursor over the 2x2 grid
+    //! (cyclically, reading order); long notes keep scrolling instead, so
+    //! reading with the buttons never regresses.
+    function moveFocus(delta) as Void {
+        if (mLineCount > mShownLines) {
+            scrollLines(delta);
+            return;
+        }
+        mCursorActive = true;
+        mCursor += delta;
+        if (mCursor < 0) {
+            mCursor = CUR_COUNT - 1;
+        }
+        if (mCursor > CUR_COUNT - 1) {
+            mCursor = 0;
+        }
+        WatchUi.requestUpdate();
+    }
+
+    //! UP / DOWN toggle the YES / NO focus while confirming (the delegate
+    //! routes to this only in that state).
     function moveConfirmSel(delta) as Void {
         mConfirmSel = (mConfirmSel == 0) ? 1 : 0;
         WatchUi.requestUpdate();
@@ -134,33 +205,63 @@ class NoteDetailView extends WatchUi.View {
         var note = NoteStore.getNote(mIndex);
         var stamp = NoteStore.formatStamp(note.mTime);
 
-        // Card: up to MAX_LINES wrapped TINY lines + stamp line (XTINY).
-        // Sized in two passes: wrap at the widest chord to learn the
-        // height, then fit the width to the circle over the card's vertical
-        // span, so the card sits centred on screen and as wide as the round
-        // glass allows (re-wrap once, since the narrower width may add a
-        // line; the fit only shrinks, so this converges).
+        // Card: wrapped body lines + stamp line (XTINY), pinned to the
+        // band between the header and the 2x2 button grid so it can never
+        // cover either. The band can't hold 3 TINY lines (3*51 + 50 = 203
+        // > 176), so the body font adapts: TINY while the whole note fits
+        // two lines, XTINY (smallest font, 3*42 + 50 = 176 fits exactly)
+        // for pages of three. Lines-per-page is derived from the band
+        // height, not hardcoded.
+        //
+        // Width: the card sits above screen centre, so its top edge is
+        // the binding chord — a width fitted at the card's centre lets
+        // the top corners fall off the round glass. The fit samples the
+        // chord at the corner arcs' latitude (top edge + CARD_RADIUS,
+        // where the outline first reaches full width) with a 12px/side
+        // buffer, and re-runs after every wrap because a narrower width
+        // can wrap to more lines, which grows the card and lowers its
+        // top edge. The iteration reaches a stable (width, height) pair;
+        // wrapping a 140-char note costs a few dozen text measurements,
+        // so this is free.
         var bodyFont = Graphics.FONT_TINY;
         var bodyH = dc.getFontHeight(bodyFont);
         var lineH = bodyH + 8;
         var stampFont = Graphics.FONT_XTINY;
         var stampH = dc.getFontHeight(stampFont);
-        var maxW = UiKit.availW(dc, h / 2, 12);
+        var cardTop = 68;                 // below the header
+        var cardBot = 244;                // clears the edit/copy button row
+        var regionH = cardBot - cardTop;
         var rSafe = w / 2 - UiKit.BEZEL_INSET;
-        var cardW = maxW;
-        var lines = null;
+        var maxLines = (regionH - stampH - 16) / lineH;
+        var cardW = UiKit.availW(dc, cardTop + regionH / 2, 12);
+        var lines = UiKit.wrapLines(dc, note.mText, bodyFont, cardW - 32);
+        if (lines.size() > maxLines) {
+            bodyFont = Graphics.FONT_XTINY;
+            bodyH = dc.getFontHeight(bodyFont);
+            lineH = bodyH + 8;
+            maxLines = (regionH - stampH - 16) / lineH;
+        }
         var shown = 0;
         var cardH = 0;
-        for (var pass = 0; pass < 2; pass++) {
+        var cardY = cardTop;
+        for (var pass = 0; pass < 4; pass++) {
             lines = UiKit.wrapLines(dc, note.mText, bodyFont, cardW - 32);
-            shown = (lines.size() > MAX_LINES) ? MAX_LINES : lines.size();
+            shown = (lines.size() > maxLines) ? maxLines : lines.size();
             mLineCount = lines.size();
             mShownLines = shown;
             cardH = 10 + shown * lineH - 8 + 4 + stampH + 10;
-            var halfCh = cardH / 2;
+            cardY = cardTop + (regionH - cardH) / 2;
+            if (cardY < cardTop) {
+                cardY = cardTop;  // never cover the buttons
+            }
+            // Fit to the chord at whichever card edge is farther from
+            // screen centre, sampled at the corner arcs' latitude.
+            var dyT = (cardY + UiKit.CARD_RADIUS) - h / 2;
+            var dyB = (cardY + cardH - UiKit.CARD_RADIUS) - h / 2;
+            var dy = (dyT.abs() > dyB.abs()) ? dyT : dyB;
             var fitW = 150;
-            if (halfCh < rSafe) {
-                fitW = Math.round(2 * Math.sqrt(rSafe * rSafe - halfCh * halfCh) - 16);
+            if (rSafe > dy.abs()) {
+                fitW = Math.round(2 * Math.sqrt(rSafe * rSafe - dy * dy) - 24);
             }
             if (fitW < cardW) {
                 cardW = fitW;
@@ -168,10 +269,6 @@ class NoteDetailView extends WatchUi.View {
             if (cardW < 150) {
                 cardW = 150;
             }
-        }
-        var cardY = (h - cardH) / 2;
-        if (cardY < 68) {
-            cardY = 68;  // keep below the header on short screens
         }
         var cardX = cx - cardW / 2;
         UiKit.card(dc, cardX, cardY, cardW, cardH, Palette.CARD, Palette.BORDER);
@@ -195,32 +292,47 @@ class NoteDetailView extends WatchUi.View {
             addHit(cardX, cardY + cardH - 2, cardW, 14, :scroll_down, 0);
         }
 
-        // Two large icon buttons below the card: back (neutral) and
-        // delete (red). Icons instead of words leave room for real
-        // touch targets; the gap keeps the destructive action apart
-        // from the navigation one. The cyan focus ring stays reserved
-        // for the YES / NO confirmation pills.
-        var d = 72;
-        var btnY = cardY + cardH + 18;  // clears the scroll-down chevron zone
-        var off = d / 2 + 14;           // button centers at cx ± 50
+        // 2x2 icon buttons, anchored to the screen bottom (not to the
+        // card): edit (pencil) + copy (carbon copy) on the top row, back
+        // (arrow) + delete (trash) below. Red stays reserved for delete;
+        // the other three rest neutral. The cyan ring marks the button
+        // cursor's focus and appears only once the cursor is engaged
+        // (UP/DOWN on short notes, or a tap/START on one of the buttons),
+        // so the resting screen looks exactly as before.
+        var d = 60;
+        var colOff = 44;      // button centers at cx ± 44
+        var topCy = 288;      // edit | copy
+        var botCy = 354;      // back | delete
+        var cur = mCursorActive ? mCursor : -1;
 
-        // Back (left): neutral circle, arrow.
-        var backCy = btnY + d / 2;
-        dc.setFill(UiKit.opaque(Palette.CARD));
-        dc.setStroke(UiKit.opaque(Palette.BORDER));
-        dc.fillCircle(cx - off, backCy, d / 2);
-        dc.drawCircle(cx - off, backCy, d / 2);
-        UiKit.backArrowIcon(dc, cx - off, backCy, 26, Palette.TEXT);
-        addHit(cx - off - d / 2, btnY, d, d, :back, 0);
+        drawIconCircle(dc, cx - colOff, topCy, d, cur == CUR_EDIT, Palette.CARD, Palette.BORDER);
+        UiKit.pencilIcon(dc, cx - colOff, topCy, 26, Palette.TEXT);
+        addHit(cx - colOff - d / 2, topCy - d / 2, d, d, :edit, 0);
 
-        // Delete (right): red ring on a dark red fill, trash icon.
-        var delCy = btnY + d / 2;
-        dc.setFill(UiKit.opaque(Palette.RED_GLOW));
-        dc.setStroke(UiKit.opaque(Palette.RED));
-        dc.fillCircle(cx + off, delCy, d / 2);
-        dc.drawCircle(cx + off, delCy, d / 2);
-        UiKit.trashIcon(dc, cx + off, delCy, 26, Palette.RED);
-        addHit(cx + off - d / 2, btnY, d, d, :delete, 0);
+        drawIconCircle(dc, cx + colOff, topCy, d, cur == CUR_COPY, Palette.CARD, Palette.BORDER);
+        UiKit.copyIcon(dc, cx + colOff, topCy, 26, Palette.TEXT);
+        addHit(cx + colOff - d / 2, topCy - d / 2, d, d, :copy, 0);
+
+        drawIconCircle(dc, cx - colOff, botCy, d, cur == CUR_BACK, Palette.CARD, Palette.BORDER);
+        UiKit.backArrowIcon(dc, cx - colOff, botCy, 26, Palette.TEXT);
+        addHit(cx - colOff - d / 2, botCy - d / 2, d, d, :back, 0);
+
+        drawIconCircle(dc, cx + colOff, botCy, d, cur == CUR_DEL, Palette.RED_GLOW, Palette.RED);
+        UiKit.trashIcon(dc, cx + colOff, botCy, 26, Palette.RED);
+        addHit(cx + colOff - d / 2, botCy - d / 2, d, d, :delete, 0);
+    }
+
+    //! One circular icon button: soft cyan halo + ring when focused,
+    //! otherwise the resting fill/stroke pair.
+    private function drawIconCircle(dc, cx, cy, d, focused as Boolean, fill, stroke) as Void {
+        if (focused) {
+            dc.setFill(UiKit.opaque(Palette.CYAN_GLOW));
+            dc.fillCircle(cx, cy, d / 2 + 3);
+        }
+        dc.setFill(UiKit.opaque(focused ? Palette.CARD_HI : fill));
+        dc.setStroke(UiKit.opaque(focused ? Palette.CYAN : stroke));
+        dc.fillCircle(cx, cy, d / 2);
+        dc.drawCircle(cx, cy, d / 2);
     }
 
     //! Delete confirmation overlay: "Delete this note?" -> YES / NO.

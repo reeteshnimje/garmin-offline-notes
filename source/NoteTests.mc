@@ -147,7 +147,7 @@ class NoteTests {
     (:test)
     static function testHitRoutingGroupParam(logger as Logger) as Boolean {
         // Register rects like drawGroups would, then tap the second one.
-        var view = new CreateNoteView();
+        var view = new CreateNoteView(CreateNoteView.MODE_NEW, "", -1);
         view.addHit(51, 180, 150, 36, :group, 0);
         view.addHit(215, 180, 150, 36, :group, 1);
         view.addHit(51, 223, 150, 36, :group, 2);
@@ -159,7 +159,7 @@ class NoteTests {
     (:test)
     static function testHitRoutingCharParam(logger as Logger) as Boolean {
         // In group 2 (A-G), tapping the 5th pill must append 'G'.
-        var view = new CreateNoteView();
+        var view = new CreateNoteView(CreateNoteView.MODE_NEW, "", -1);
         view.mGroup = 2;
         view.addHit(0, 180, 150, 50, :char, 4);
         view.handleTap(75, 200);
@@ -169,7 +169,7 @@ class NoteTests {
 
     (:test)
     static function testMaxCharsEnforced(logger as Logger) as Boolean {
-        var view = new CreateNoteView();
+        var view = new CreateNoteView(CreateNoteView.MODE_NEW, "", -1);
         var longText = "";
         for (var i = 0; i < 140; i++) {
             longText += "x";
@@ -184,7 +184,7 @@ class NoteTests {
 
     (:test)
     static function testSaveRejectsBlank(logger as Logger) as Boolean {
-        var view = new CreateNoteView();
+        var view = new CreateNoteView(CreateNoteView.MODE_NEW, "", -1);
         view.mText = "   ";
         var before = NoteStore.getCount();
         view.save();
@@ -201,7 +201,7 @@ class NoteTests {
     static function testButtonCycleReachesUtility(logger as Logger) as Boolean {
         // The step-1 button cycle must cover SAVE + 6 letter groups + DEL
         // + SPACE + the 123 mode toggle.
-        var view = new CreateNoteView();
+        var view = new CreateNoteView(CreateNoteView.MODE_NEW, "", -1);
         view.mCursor = 6;  // last letter group ("B - .")
         view.moveCursor(1);
         var ok = view.mCursor == CreateNoteView.CTRL_DEL;
@@ -240,7 +240,7 @@ class NoteTests {
 
     (:test)
     static function testNumericToggleAndSingleTap(logger as Logger) as Boolean {
-        var view = new CreateNoteView();
+        var view = new CreateNoteView(CreateNoteView.MODE_NEW, "", -1);
         view.doAction(:toggle_mode, 0);
         var ok = view.mStep == CreateNoteView.STEP_NUMPAD && view.mCursor == CreateNoteView.CTRL_SAVE;
         // Keypad taps append one character each and STAY in keypad mode
@@ -259,7 +259,7 @@ class NoteTests {
 
     (:test)
     static function testNumericButtonCycleAndTyping(logger as Logger) as Boolean {
-        var view = new CreateNoteView();
+        var view = new CreateNoteView(CreateNoteView.MODE_NEW, "", -1);
         view.mStep = CreateNoteView.STEP_NUMPAD;
         view.mCursor = 12;  // last keypad key ("-")
         view.moveCursor(1);
@@ -288,7 +288,7 @@ class NoteTests {
         // Regression: tapping keypad "7" / "8" used to light up the utility
         // bar — the keys' cursor stops (7, 8) collided with the letter-mode
         // DEL/SPACE values that drawUtilityBar checked unconditionally.
-        var view = new CreateNoteView();
+        var view = new CreateNoteView(CreateNoteView.MODE_NEW, "", -1);
         view.doAction(:toggle_mode, 0);
         view.doAction(:num_key, 6);  // "7" -> stop 7
         var ok = view.mCursor == 7 && view.mCursor != view.delStop();
@@ -305,7 +305,7 @@ class NoteTests {
     static function testUtilityStopsFollowMode(logger as Logger) as Boolean {
         // DEL/SPACE taps sync the button cursor to the right stop per mode
         // (the stop values differ between letters and keypad).
-        var view = new CreateNoteView();
+        var view = new CreateNoteView(CreateNoteView.MODE_NEW, "", -1);
         view.mText = "A";
         view.doAction(:del, 0);
         var ok = view.mCursor == CreateNoteView.CTRL_DEL && view.mText.equals("");
@@ -320,7 +320,7 @@ class NoteTests {
 
     (:test)
     static function testButtonDeleteAndSpace(logger as Logger) as Boolean {
-        var view = new CreateNoteView();
+        var view = new CreateNoteView(CreateNoteView.MODE_NEW, "", -1);
         view.mText = "AB";
         view.mCursor = CreateNoteView.CTRL_DEL;
         view.selectFocused();
@@ -333,7 +333,7 @@ class NoteTests {
 
     (:test)
     static function testButtonSave(logger as Logger) as Boolean {
-        var view = new CreateNoteView();
+        var view = new CreateNoteView(CreateNoteView.MODE_NEW, "", -1);
         view.mText = "from buttons";
         view.mCursor = CreateNoteView.CTRL_SAVE;
         view.selectFocused();  // saves + pops back to the list
@@ -345,7 +345,7 @@ class NoteTests {
     (:test)
     static function testBackDiscardGuard(logger as Logger) as Boolean {
         var before = NoteStore.getCount();
-        var view = new CreateNoteView();
+        var view = new CreateNoteView(CreateNoteView.MODE_NEW, "", -1);
         view.requestBack();  // empty box -> straight to the list
         var ok = !view.mConfirming;
         view.mText = "draft";
@@ -363,7 +363,7 @@ class NoteTests {
 
     (:test)
     static function testButtonOpensFocusedGroup(logger as Logger) as Boolean {
-        var view = new CreateNoteView();
+        var view = new CreateNoteView(CreateNoteView.MODE_NEW, "", -1);
         view.mCursor = 4;  // control 4 = group 3 ("H - L")
         view.selectFocused();
         var ok = view.mStep == CreateNoteView.STEP_CHARS && view.mGroup == 3;
@@ -435,5 +435,89 @@ class NoteTests {
         ok = ok && UiKit.splitWords("").size() == 0;
         ok = ok && UiKit.splitWords("single").size() == 1;
         return ok;
+    }
+
+    (:test)
+    static function testUpdateNoteOverwritesInPlace(logger as Logger) as Boolean {
+        var before = NoteStore.getCount();
+        NoteStore.addNote("first");
+        NoteStore.addNote("second");
+        var stamp = NoteStore.mTimes[1] as Number;
+        NoteStore.updateNote(1, "first edited");
+        var ok = NoteStore.getCount() == before + 2;
+        ok = ok && NoteStore.getNote(1).mText.equals("first edited");
+        ok = ok && NoteStore.getNote(0).mText.equals("second");  // untouched
+        ok = ok && (NoteStore.mTimes[1] as Number) == stamp;     // stamp kept
+        cleanup(2);
+        return ok && NoteStore.getCount() == before;
+    }
+
+    (:test)
+    static function testEditSaveOverwritesOriginal(logger as Logger) as Boolean {
+        NoteStore.addNote("original");
+        var before = NoteStore.getCount();
+        var view = new CreateNoteView(CreateNoteView.MODE_EDIT, "original", 0);
+        view.mText = "original edited";
+        view.save();  // overwrites note 0 (the pop is a no-op in tests)
+        var ok = NoteStore.getCount() == before;
+        ok = ok && NoteStore.getNote(0).mText.equals("original edited");
+        NoteStore.deleteNote(0);
+        return ok && NoteStore.getCount() == before - 1;
+    }
+
+    (:test)
+    static function testCopySavePrependsKeepsOriginal(logger as Logger) as Boolean {
+        NoteStore.addNote("src");
+        var before = NoteStore.getCount();
+        var view = new CreateNoteView(CreateNoteView.MODE_COPY, "src", -1);
+        view.mText = "src copy";
+        view.save();  // prepends the copy (pop is a no-op in tests)
+        var ok = NoteStore.getCount() == before + 1;
+        ok = ok && NoteStore.getNote(0).mText.equals("src copy");
+        ok = ok && NoteStore.getNote(1).mText.equals("src");  // untouched
+        cleanup(2);
+        return ok && NoteStore.getCount() == before - 1;
+    }
+
+    (:test)
+    static function testDetailCursorCyclesShortNotes(logger as Logger) as Boolean {
+        NoteStore.addNote("tiny");
+        var view = new NoteDetailView(0);
+        var ok = !view.mCursorActive;  // resting screen has no focus ring
+        view.moveFocus(-1);            // UP wakes the cursor (default: delete)
+        ok = ok && view.mCursorActive && view.mCursor == NoteDetailView.CUR_BACK;
+        view.moveFocus(-1);
+        ok = ok && view.mCursor == NoteDetailView.CUR_COPY;
+        view.moveFocus(-1);
+        ok = ok && view.mCursor == NoteDetailView.CUR_EDIT;
+        view.moveFocus(-1);
+        ok = ok && view.mCursor == NoteDetailView.CUR_DEL;  // wraps
+        view.moveFocus(1);
+        ok = ok && view.mCursor == NoteDetailView.CUR_EDIT;
+        NoteStore.deleteNote(0);
+        return ok;
+    }
+
+    (:test)
+    static function testDetailStartDefaultStillDeletes(logger as Logger) as Boolean {
+        // Legacy behavior kept: with no cursor movement, START opens the
+        // delete confirmation (safe default NO).
+        NoteStore.addNote("doomed");
+        var view = new NoteDetailView(0);
+        var before = NoteStore.getCount();
+        var ok = !view.mCursorActive;
+        view.selectAction();
+        ok = ok && view.mConfirming && view.mConfirmSel == 0;
+        // The action also parks the cursor on delete (the app-wide
+        // convention: the cursor follows the last interaction).
+        ok = ok && view.mCursorActive && view.mCursor == NoteDetailView.CUR_DEL;
+        view.doAction(:confirm_no, 0);
+        ok = ok && NoteStore.getCount() == before;
+        // ...and with the cursor live, START activates the focused button.
+        view.moveFocus(-1);  // -> back
+        view.selectAction(); // back pops (the store is untouched)
+        ok = ok && NoteStore.getCount() == before;
+        NoteStore.deleteNote(0);
+        return ok && NoteStore.getCount() == before - 1;
     }
 }

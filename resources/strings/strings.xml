@@ -11,6 +11,8 @@
 
     <!-- Create note -->
     <string id="CreateTitle">NEW NOTE</string>
+    <string id="EditTitle">EDIT NOTE</string>
+    <string id="CopyTitle">COPY NOTE</string>
     <string id="KbNum">123</string>
     <string id="KbAlpha">ABC</string>
 

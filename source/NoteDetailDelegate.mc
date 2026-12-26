@@ -32,12 +32,13 @@ class NoteDetailDelegate extends WatchUi.BehaviorDelegate {
         return mView.cancelAction();
     }
 
-    // UP / DOWN: toggle the YES/NO focus while confirming; scroll otherwise.
+    // UP / DOWN: toggle the YES/NO focus while confirming; otherwise move
+    // the button cursor over the 2x2 grid (short notes) or scroll (long).
     function onPreviousPage() as Boolean {
         if (mView.mConfirming) {
             mView.moveConfirmSel(-1);
         } else {
-            mView.scrollLines(-1);
+            mView.moveFocus(-1);
         }
         return true;
     }
@@ -46,7 +47,7 @@ class NoteDetailDelegate extends WatchUi.BehaviorDelegate {
         if (mView.mConfirming) {
             mView.moveConfirmSel(1);
         } else {
-            mView.scrollLines(1);
+            mView.moveFocus(1);
         }
         return true;
     }
