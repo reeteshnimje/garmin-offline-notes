@@ -7,8 +7,36 @@ the full feature/architecture description — it is kept up to date.
 
 ## Current state (as of this handover)
 
-**Nothing is committed.** The working tree holds ONE large uncommitted
-changeset that combines:
+**Committed through 2026-12-26** — working tree clean.
+
+Most recent: the numeric-keypad feature + digit removal from the letter grid
+(all user-requested, user-approved):
+
+- `source/NumPad.mc` — 4x3 keypad model (1-9 / 0 . -), the ONLY digit entry
+  (01234/56789 groups deleted from KeyGroups).
+- `CreateNoteView`: `STEP_NUMPAD` mode; right-margin `123`/`ABC` toggle
+  circle (ONE fixed size for both modes, sized by the wider "ABC" label
+  = 68px); letter grid and keypad span the SAME total row width (220px,
+  GROUP_ROW_W: keypad keys 64px x3, letter keys 103px x2) so the back +
+  toggle circles hold position/size across toggles; keys are rounded
+  rectangles (card radius, NOT stadium pills — a stadium's mid-height
+  bulge + its end-padding pushed the toggle out of the bezel); hard
+  bezel-chord clamps on both margin circles (`drawModeToggle` /
+  `drawBackCircle`, the latter still marked `// EXPERIMENTAL`); utility
+  cursor stops are per-mode via `delStop()` / `spaceStop()`, shared by
+  touch routing AND drawing (an earlier stop-value collision lit up
+  DEL/SPACE when typing keypad 7/8); letter-mode stops: CTRL_DEL=7,
+  CTRL_SPACE=8, CTRL_NUM=9, CTRL_COUNT=10; keypad stops: NUM_CTRL_* 13..16.
+- Letter grid is 3x2 (6 letter groups), keys grown 52 -> 70px to re-fill
+  the freed band; utility bar + margin circles keep their positions.
+- `CreateNoteDelegate.onBack`: keypad → letter groups (BACK); letter grid
+  keeps the discard guard.
+- Keypad taps append AND stay in keypad mode; draft survives toggles;
+  27/27 Run No Evil tests pass (incl. testKeyGroupsNoDigits); verified by
+  DIAG screenshots of both keypad/letter modes (NoteApp.mc reverted to
+  DIAG=false afterwards).
+
+Earlier history (see git log):
 
 1. Pre-existing work from before the UI overhaul (do not revert):
    - `manifest.xml`: +14 devices (fr165, fr965, epix2…), minApiLevel 5.0.0 → 4.0.0.
@@ -17,17 +45,17 @@ changeset that combines:
      screen taps aren't swallowed; taps/holds always consumed.
    - Visual language: resting controls neutral gray, cyan focus ring is the
      only color.
-2. The UI/UX overhaul from the latest session (all user-requested, user-approved):
+2. The UI/UX overhaul (all user-requested, user-approved):
    - Editor: "TAP 1/2" prompts removed, keys enlarged; group labels ARE the
-     char lists (`01234 / 56789 / QWERT / YUIOP / ASDFG / HJKL / ZXCV / BNM.`);
-     all 8 group keys uniform width (widest label + 44, capped by bottom-row
-     chord); DEL/SPACE are icon-only keys (backspace / open-top spacebar
-     glyphs); SAVE is an icon-only green floppy inside the text box; the
-     0/140 counter is gone (cap still enforced with "Max 140 chars" feedback).
+     char lists (at the time `01234 / 56789 / QWERT / YUIOP / ASDFG / HJKL /
+     ZXCV / BNM.`); DEL/SPACE are icon-only keys (backspace / open-top
+     spacebar glyphs); SAVE is an icon-only green floppy inside the text
+     box; the 0/140 counter is gone (cap still enforced with "Max 140
+     chars" feedback).
    - Step 2: icon-only circular back button (no "Back to Groups" text).
    - Experimental (kept, user-approved): back-to-list circle (Ø52) floating
      in the LEFT margin beside the step-1 grid (`drawGroups`, marked
-     `// EXPERIMENTAL`); right margin intentionally untouched so far.
+     `// EXPERIMENTAL`).
    - Discard guard: leaving the editor with text (back circle OR BACK key)
      shows "Discard note? / Unsaved text will be lost / DISCARD | KEEP",
      default KEEP; BACK while confirming = keep editing; empty box → direct
@@ -41,12 +69,12 @@ changeset that combines:
      added when `mTop > 0` (down chevron as before).
    - `strings.xml` trimmed accordingly (removed Tap1/Tap2/BtnSave/BtnDel/
      BtnSpace/BtnDelete/BtnBackNotes/SavedFmt/CounterFmt/BtnGroups).
-   - Store assets refreshed: `assets/raw/*.png` re-captured from the
-     simulator, `assets/screenshot-*.png` re-framed. Icons untouched.
+   - Store assets refreshed at the time: `assets/raw/*.png` re-captured from
+     the simulator, `assets/screenshot-*.png` re-framed. Icons untouched.
    - README + `docs/store-listing.md` copy updated to match.
 
-**Status**: builds clean (prg + test prg), 21/21 Run No Evil tests pass.
-Nothing has been committed — user reviews/commits themselves.
+**Status**: builds clean (prg + test prg), 27/27 Run No Evil tests pass.
+Everything committed and pushed; the user directs commits/pushes explicitly.
 
 ## Build / test (macOS, SDK 9.2.0)
 
@@ -96,6 +124,8 @@ KEY=~/Documents/developer_key
 
 ## Ideas / next steps (user's backlog)
 
-- Mirror/something for the RIGHT margin of the step-1 grid (left circle won).
+- Store screenshots are STALE: `assets/raw/*.png` + `assets/screenshot-*.png`
+  show the old 8-group letter grid without keypad or margin circles —
+  refresh before the next store upload.
 - Lowercase mode, edit-existing-note, export via FIT/Comm, glance view.
 - Multi-device verification for the expanded manifest (fr165, venu3, …).
