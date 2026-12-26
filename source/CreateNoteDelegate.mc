@@ -2,11 +2,13 @@ import Toybox.Lang;
 import Toybox.WatchUi;
 
 //! Button + touch routing for the create-note flow.
-//!   UP / DOWN  — cycle the highlighted group (step 1) or character (step 2);
-//!                toggle DISCARD / KEEP while the confirm overlay shows
-//!   START      — activate the highlighted group / append the highlighted char
-//!   BACK       — step 2 returns to step 1; step 1 pops to the list, with a
-//!                discard confirmation when the box has text (BACK while
+//!   UP / DOWN  — cycle the highlighted control (letter groups, keypad keys
+//!                or step-2 characters); toggle DISCARD / KEEP while the
+//!                confirm overlay shows
+//!   START      — activate the highlighted control
+//!   BACK       — keypad returns to the letter groups; step 2 returns to
+//!                step 1; step 1 pops to the list, with a discard
+//!                confirmation when the box has text (BACK while
 //!                confirming = keep editing)
 //!   tap / hold — hit-test against the painted controls (hold DEL = del word)
 //!
@@ -51,6 +53,10 @@ class CreateNoteDelegate extends WatchUi.BehaviorDelegate {
     function onBack() as Boolean {
         if (mView.mConfirming) {
             mView.doAction(:confirm_keep, 0);  // BACK cancels = keep editing
+            return true;
+        }
+        if (mView.mStep == CreateNoteView.STEP_NUMPAD) {
+            mView.doAction(:toggle_mode, 0);  // BACK = back to the letter groups
             return true;
         }
         if (mView.mStep == CreateNoteView.STEP_CHARS) {

@@ -20,7 +20,28 @@ class NoteTests {
     (:test)
     static function testKeyGroupsGrid(logger as Logger) as Boolean {
         logger.debug("groups = " + KeyGroups.size());
-        return KeyGroups.size() == 8;
+        return KeyGroups.size() == 6;
+    }
+
+    (:test)
+    static function testKeyGroupsNoDigits(logger as Logger) as Boolean {
+        // Digits were removed from the letter grid — numbers come only
+        // from the single-tap numeric keypad.
+        var ok = true;
+        for (var g = 0; g < KeyGroups.size(); g++) {
+            var chars = KeyGroups.chars(g);
+            for (var i = 0; i < chars.size(); i++) {
+                var ch = chars[i] as String;
+                if (ch.equals("0") || ch.equals("1") || ch.equals("2")
+                    || ch.equals("3") || ch.equals("4") || ch.equals("5")
+                    || ch.equals("6") || ch.equals("7") || ch.equals("8")
+                    || ch.equals("9")) {
+                    logger.error("digit '" + ch + "' in letter group " + g);
+                    ok = false;
+                }
+            }
+        }
+        return ok;
     }
 
     (:test)
@@ -137,13 +158,13 @@ class NoteTests {
 
     (:test)
     static function testHitRoutingCharParam(logger as Logger) as Boolean {
-        // In group 2 (Q-T), tapping the 5th pill must append 'T'.
+        // In group 2 (A-G), tapping the 5th pill must append 'G'.
         var view = new CreateNoteView();
         view.mGroup = 2;
         view.addHit(0, 180, 150, 50, :char, 4);
         view.handleTap(75, 200);
         logger.debug("text=" + view.mText + " step=" + view.mStep);
-        return view.mText.equals("T") && view.mStep == CreateNoteView.STEP_GROUPS;
+        return view.mText.equals("G") && view.mStep == CreateNoteView.STEP_GROUPS;
     }
 
     (:test)
@@ -178,17 +199,122 @@ class NoteTests {
 
     (:test)
     static function testButtonCycleReachesUtility(logger as Logger) as Boolean {
-        // The step-1 button cycle must cover SAVE + 8 groups + DEL + SPACE.
+        // The step-1 button cycle must cover SAVE + 6 letter groups + DEL
+        // + SPACE + the 123 mode toggle.
         var view = new CreateNoteView();
-        view.mCursor = 8;  // last group ("B - .")
+        view.mCursor = 6;  // last letter group ("B - .")
         view.moveCursor(1);
         var ok = view.mCursor == CreateNoteView.CTRL_DEL;
         view.moveCursor(1);
         ok = ok && view.mCursor == CreateNoteView.CTRL_SPACE;
         view.moveCursor(1);
+        ok = ok && view.mCursor == CreateNoteView.CTRL_NUM;  // "123" toggle
+        view.moveCursor(1);
         ok = ok && view.mCursor == CreateNoteView.CTRL_SAVE; // wraps to top
         view.moveCursor(-1);
-        ok = ok && view.mCursor == CreateNoteView.CTRL_SPACE;
+        ok = ok && view.mCursor == CreateNoteView.CTRL_NUM;
+        return ok;
+    }
+
+    (:test)
+    static function testNumPadModel(logger as Logger) as Boolean {
+        var ok = NumPad.size() == 12;
+        ok = ok && NumPad.label(0).equals("1") && NumPad.label(8).equals("9");
+        ok = ok && NumPad.label(9).equals("0") && NumPad.label(10).equals(".")
+            && NumPad.label(11).equals("-");
+        for (var i = 0; i < NumPad.size(); i++) {
+            var ch = NumPad.label(i);
+            if (ch.length() != 1) {
+                logger.error("bad keypad char '" + ch + "'");
+                ok = false;
+            }
+            for (var j = i + 1; j < NumPad.size(); j++) {
+                if (ch.equals(NumPad.label(j))) {
+                    logger.error("duplicate keypad char '" + ch + "'");
+                    ok = false;
+                }
+            }
+        }
+        return ok;
+    }
+
+    (:test)
+    static function testNumericToggleAndSingleTap(logger as Logger) as Boolean {
+        var view = new CreateNoteView();
+        view.doAction(:toggle_mode, 0);
+        var ok = view.mStep == CreateNoteView.STEP_NUMPAD && view.mCursor == CreateNoteView.CTRL_SAVE;
+        // Keypad taps append one character each and STAY in keypad mode
+        // (multi-digit entry must not bounce back to the letter grid).
+        view.doAction(:num_key, 5);
+        ok = ok && view.mText.equals("6") && view.mStep == CreateNoteView.STEP_NUMPAD;
+        ok = ok && view.mCursor == 6;  // touch moved the cursor to the key
+        view.doAction(:num_key, 9);
+        view.doAction(:num_key, 11);
+        ok = ok && view.mText.equals("60-");
+        // Back to letters: the draft survives the switch.
+        view.doAction(:toggle_mode, 0);
+        ok = ok && view.mStep == CreateNoteView.STEP_GROUPS && view.mText.equals("60-");
+        return ok;
+    }
+
+    (:test)
+    static function testNumericButtonCycleAndTyping(logger as Logger) as Boolean {
+        var view = new CreateNoteView();
+        view.mStep = CreateNoteView.STEP_NUMPAD;
+        view.mCursor = 12;  // last keypad key ("-")
+        view.moveCursor(1);
+        var ok = view.mCursor == CreateNoteView.NUM_CTRL_DEL;
+        view.moveCursor(1);
+        ok = ok && view.mCursor == CreateNoteView.NUM_CTRL_SPACE;
+        view.moveCursor(1);
+        ok = ok && view.mCursor == CreateNoteView.NUM_CTRL_ABC;  // "ABC" toggle
+        view.moveCursor(1);
+        ok = ok && view.mCursor == CreateNoteView.CTRL_SAVE;     // wraps to top
+        view.moveCursor(-1);
+        ok = ok && view.mCursor == CreateNoteView.NUM_CTRL_ABC;
+        // START on a keypad key appends its character.
+        view.mCursor = 3;  // key 3 = "3"
+        view.selectFocused();
+        ok = ok && view.mText.equals("3") && view.mStep == CreateNoteView.STEP_NUMPAD;
+        // START on the ABC toggle returns to the letter grid.
+        view.mCursor = CreateNoteView.NUM_CTRL_ABC;
+        view.selectFocused();
+        ok = ok && view.mStep == CreateNoteView.STEP_GROUPS;
+        return ok;
+    }
+
+    (:test)
+    static function testNumericTapDoesNotHighlightUtility(logger as Logger) as Boolean {
+        // Regression: tapping keypad "7" / "8" used to light up the utility
+        // bar — the keys' cursor stops (7, 8) collided with the letter-mode
+        // DEL/SPACE values that drawUtilityBar checked unconditionally.
+        var view = new CreateNoteView();
+        view.doAction(:toggle_mode, 0);
+        view.doAction(:num_key, 6);  // "7" -> stop 7
+        var ok = view.mCursor == 7 && view.mCursor != view.delStop();
+        view.doAction(:num_key, 7);  // "8" -> stop 8
+        ok = ok && view.mCursor == 8 && view.mCursor != view.spaceStop();
+        // Back in letters mode the stops are the letter-mode values again.
+        view.doAction(:toggle_mode, 0);
+        ok = ok && view.delStop() == CreateNoteView.CTRL_DEL
+            && view.spaceStop() == CreateNoteView.CTRL_SPACE;
+        return ok;
+    }
+
+    (:test)
+    static function testUtilityStopsFollowMode(logger as Logger) as Boolean {
+        // DEL/SPACE taps sync the button cursor to the right stop per mode
+        // (the stop values differ between letters and keypad).
+        var view = new CreateNoteView();
+        view.mText = "A";
+        view.doAction(:del, 0);
+        var ok = view.mCursor == CreateNoteView.CTRL_DEL && view.mText.equals("");
+        view.doAction(:toggle_mode, 0);
+        view.mText = "12";
+        view.doAction(:del, 0);
+        ok = ok && view.mCursor == CreateNoteView.NUM_CTRL_DEL && view.mText.equals("1");
+        view.doAction(:space, 0);
+        ok = ok && view.mCursor == CreateNoteView.NUM_CTRL_SPACE && view.mText.equals("1 ");
         return ok;
     }
 
@@ -238,7 +364,7 @@ class NoteTests {
     (:test)
     static function testButtonOpensFocusedGroup(logger as Logger) as Boolean {
         var view = new CreateNoteView();
-        view.mCursor = 4;  // control 4 = group 3 ("Y - P")
+        view.mCursor = 4;  // control 4 = group 3 ("H - L")
         view.selectFocused();
         var ok = view.mStep == CreateNoteView.STEP_CHARS && view.mGroup == 3;
         // coming back through the real action path lands on that group's stop

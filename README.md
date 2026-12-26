@@ -12,11 +12,16 @@ restarts — no phone, no network, no permissions.
 - **Notes List (Read)** — newest first, with snippet + timestamp, selection
   cursor, empty state with a prominent `+ New Note` action.
 - **Create Note** — two-tap circular keyboard:
-  - Step 1: a 4x2 grid of character groups whose labels ARE the character
-    lists (`01234`, `56789`, `QWERT`, `YUIOP`, `ASDFG`, `HJKL`, `ZXCV`,
-    `BNM`) plus icon-only backspace / space utility keys.
+  - Step 1: a 3x2 grid of letter groups whose labels ARE the character
+    lists (`QWERT`, `YUIOP`, `ASDFG`, `HJKL`, `ZXCV`, `BNM`) plus
+    icon-only backspace / space utility keys.
   - Step 2: the expanded characters of the tapped group as large pills;
     tapping a character appends it and returns to step 1.
+  - **Numeric mode**: a `123` circle in the right margin (mirror of the
+    back circle) swaps the letter grid for a single-tap 4x3 phone keypad
+    (`1-9` / `0` `.` `-`) — one tap per digit for numbers like phone
+    numbers. `ABC` swaps back; the BACK key too. The draft, save, back,
+    backspace and space all carry over untouched.
   - Live header with `NEW NOTE` + `n / 140` counter, auto-scrolling text box
     with blinking cursor, and a **green inline floppy-disk save button
     attached to the text box** (tap to save; empty notes are rejected with
@@ -31,7 +36,8 @@ restarts — no phone, no network, no permissions.
 | Screen          | UP / DOWN            | START              | BACK                        | Touch                          |
 |-----------------|----------------------|--------------------|-----------------------------|--------------------------------|
 | Notes list      | move selection (top stop = `+ New Note`) | open selected / create | exit prompt | tap row to open, tap `+ New Note`, swipe / chevrons to scroll |
-| Create — step 1 | cycle SAVE → 8 groups → backspace → space | activate focused control | confirm discard if text (default KEEP) | tap group / backspace / space / save / back circle (hold backspace = delete word) |
+| Create — letters | cycle SAVE → 6 groups → backspace → space → `123` | activate focused control | confirm discard if text (default KEEP) | tap group / backspace / space / save / circles (hold backspace = delete word) |
+| Create — keypad | cycle SAVE → 12 keys → backspace → space → `ABC` | activate focused control | back to letter groups | tap key / circles (hold backspace = delete word) |
 | Create — step 2 | cycle characters     | append + return to step 1 | back to step 1       | tap character / back arrow     |
 | Note detail     | scroll long notes (YES/NO focus while confirming) | open delete confirm / activate focused | back to list | tap back / delete / chevron zones   |
 | Delete confirm  | toggle YES / NO      | activate focused (default NO) | cancel           | tap YES / NO                   |

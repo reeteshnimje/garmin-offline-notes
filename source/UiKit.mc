@@ -135,6 +135,14 @@ class UiKit {
         pill(dc, x, y, w, h, fill, stroke);
     }
 
+    //! Card-style rounded rectangle with a soft outer glow — the focused
+    //! variant of card() (keyboard keys, list rows).
+    static function glowCard(dc, x, y, w, h, fill, stroke, glowFill) {
+        dc.setFill(opaque(glowFill));
+        dc.fillRoundedRectangle(x - 3, y - 3, w + 6, h + 6, CARD_RADIUS + 3);
+        card(dc, x, y, w, h, fill, stroke);
+    }
+
     //! Card-style rounded rectangle (fixed radius, like the note rows).
     static function card(dc, x, y, w, h, fill, stroke) {
         dc.setFill(opaque(fill));

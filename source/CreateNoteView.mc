@@ -6,12 +6,17 @@ import Toybox.WatchUi;
 //! Create view (Create): two-step text entry built for the circular display.
 //! All sizes are measurement-driven (fr265's smallest font is 34px tall).
 //!
-//!   Step 1 — 4x2 grid of character groups (each label IS the group's
-//!            characters) + icon-only DEL / SPACE utility keys. The green
-//!            inline floppy SAVE sits inside the right end of the text box.
+//!   Step 1 — 3x2 grid of LETTER groups (each label IS the group's
+//!            characters; digits live only on the numeric keypad) +
+//!            icon-only DEL / SPACE utility keys. The green inline floppy
+//!            SAVE sits inside the right end of the text box.
 //!   Step 2 — the expanded characters of the active group as large pills
 //!            (2/2/1 for five chars, 2/2 for four, 3/3/3 for the symbol
 //!            group); tapping a character appends it and returns to step 1.
+//!   NumPad — the "123" circle in the right margin swaps the letter grid
+//!            for a single-tap 4x3 numeric keypad (phone numbers cost one
+//!            tap per digit); "ABC" swaps back. Text, save, back, delete
+//!            and space are shared by both modes.
 //!
 //! Both steps share the NEW NOTE header with a live character counter and
 //! the auto-scrolling text box with a blinking cursor. No prompt lines:
@@ -22,15 +27,33 @@ class CreateNoteView extends WatchUi.View {
 
     static const STEP_GROUPS = 1;
     static const STEP_CHARS = 2;
+    static const STEP_NUMPAD = 3;
 
-    //! Button cursor stops in step 1, in visual (top-to-bottom) order:
-    //! SAVE lives inside the text box, then the 8 group pills (cursor
-    //! values 1..8 = groups 0..7), then the utility bar. Every control on
-    //! this screen is reachable with the buttons alone.
+    //! Button cursor stops, in visual (top-to-bottom) order. Letters mode
+    //! (step 1): SAVE lives inside the text box, then the 6 letter-group
+    //! pills (cursor values 1..6 = groups 0..5), then the utility bar and
+    //! the right-margin "123" toggle. Keypad mode: SAVE, then the 12
+    //! keypad keys (1..12 = NumPad 0..11), then its utility bar and "ABC"
+    //! toggle. Every control on every mode is reachable with the buttons
+    //! alone.
     static const CTRL_SAVE = 0;
-    static const CTRL_DEL = 9;
-    static const CTRL_SPACE = 10;
-    static const CTRL_COUNT = 11;
+    static const CTRL_DEL = 7;
+    static const CTRL_SPACE = 8;
+    static const CTRL_NUM = 9;
+    static const CTRL_COUNT = 10;
+
+    static const NUM_CTRL_DEL = 13;
+    static const NUM_CTRL_SPACE = 14;
+    static const NUM_CTRL_ABC = 15;
+    static const NUM_CTRL_COUNT = 16;
+
+    //! Editor key geometry shared by BOTH input modes: the letter grid's
+    //! total row width equals the keypad's, so the key columns span the
+    //! same x range and the back / mode-toggle circles hold perfectly
+    //! still (same position, same size) when toggling.
+    static const KEY_COL_GAP = 14;
+    static const KEYPAD_KEY_W = 64;
+    static const GROUP_ROW_W = 3 * KEYPAD_KEY_W + 2 * KEY_COL_GAP;  // 220
 
     var mStep = STEP_GROUPS;
     var mGroup = 0;    // active group (step 2)
@@ -121,13 +144,18 @@ class CreateNoteView extends WatchUi.View {
             mCursor = CTRL_SAVE;
             save();
         } else if (action == :del) {
-            mCursor = CTRL_DEL;
+            mCursor = delStop();
             deleteLast();
         } else if (action == :del_word) {
             deleteWord();
         } else if (action == :space) {
-            mCursor = CTRL_SPACE;
+            mCursor = spaceStop();
             appendText(" ");
+        } else if (action == :num_key) {
+            mCursor = param + 1;  // keypad keys occupy stops 1..12
+            appendText(NumPad.label(param));
+        } else if (action == :toggle_mode) {
+            toggleMode();
         } else if (action == :group) {
             openGroup(param);
         } else if (action == :char) {
@@ -154,19 +182,54 @@ class CreateNoteView extends WatchUi.View {
             doAction((mConfirmSel == 1) ? :confirm_discard : :confirm_keep, 0);
             return;
         }
-        if (mStep == STEP_GROUPS) {
-            if (mCursor == CTRL_SAVE) {
-                save();
-            } else if (mCursor == CTRL_DEL) {
+        if (mStep == STEP_CHARS) {
+            doAction(:char, mCursor);
+            return;
+        }
+        if (mCursor == CTRL_SAVE) {
+            save();
+        } else if (mStep == STEP_NUMPAD) {
+            if (mCursor == NUM_CTRL_DEL) {
+                deleteLast();
+            } else if (mCursor == NUM_CTRL_SPACE) {
+                appendText(" ");
+            } else if (mCursor == NUM_CTRL_ABC) {
+                toggleMode();
+            } else if (mCursor >= 1 && mCursor <= NumPad.size()) {
+                appendText(NumPad.label(mCursor - 1));
+            }
+        } else {
+            if (mCursor == CTRL_DEL) {
                 deleteLast();
             } else if (mCursor == CTRL_SPACE) {
                 appendText(" ");
-            } else if (mCursor >= 1 && mCursor <= 8) {
+            } else if (mCursor == CTRL_NUM) {
+                toggleMode();
+            } else if (mCursor >= 1 && mCursor <= KeyGroups.size()) {
                 openGroup(mCursor - 1);
             }
-        } else {
-            doAction(:char, mCursor);
         }
+    }
+
+    //! Cursor stop count for the active step / mode.
+    private function stopCount() as Number {
+        if (mStep == STEP_CHARS) {
+            return KeyGroups.chars(mGroup).size();
+        }
+        return (mStep == STEP_NUMPAD) ? NUM_CTRL_COUNT : CTRL_COUNT;
+    }
+
+    //! Utility-bar cursor stops, per input mode (the values differ between
+    //! letters and keypad). Shared by touch routing AND drawing so the
+    //! highlight can never drift out of sync with the stops — keypad key
+    //! stops 7/8 used to collide with the letter-mode DEL/SPACE values and
+    //! light up the utility bar when typing digits.
+    function delStop() as Number {
+        return (mStep == STEP_NUMPAD) ? NUM_CTRL_DEL : CTRL_DEL;
+    }
+
+    function spaceStop() as Number {
+        return (mStep == STEP_NUMPAD) ? NUM_CTRL_SPACE : CTRL_SPACE;
     }
 
     function moveCursor(delta) as Void {
@@ -176,7 +239,7 @@ class CreateNoteView extends WatchUi.View {
             WatchUi.requestUpdate();
             return;
         }
-        var size = (mStep == STEP_GROUPS) ? CTRL_COUNT : KeyGroups.chars(mGroup).size();
+        var size = stopCount();
         if (size == 0) {
             return;
         }
@@ -187,6 +250,17 @@ class CreateNoteView extends WatchUi.View {
         if (mCursor > size - 1) {
             mCursor = 0;
         }
+        WatchUi.requestUpdate();
+    }
+
+    //! Swap the letter-group grid for the numeric keypad (and back). The
+    //! text box is untouched by the switch; the button cursor restarts on
+    //! SAVE, the shared top stop of both modes.
+    private function toggleMode() as Void {
+        mStep = (mStep == STEP_NUMPAD) ? STEP_GROUPS : STEP_NUMPAD;
+        mCursor = CTRL_SAVE;
+        mCursorOn = true;
+        UiKit.dbg("mode -> step=" + mStep);
         WatchUi.requestUpdate();
     }
 
@@ -295,9 +369,11 @@ class CreateNoteView extends WatchUi.View {
             return;
         }
 
-        drawEditorTop(dc, cx, mStep == STEP_GROUPS);
+        drawEditorTop(dc, cx, mStep != STEP_CHARS);
         if (mStep == STEP_GROUPS) {
             drawGroups(dc, cx);
+        } else if (mStep == STEP_NUMPAD) {
+            drawNumPad(dc, cx);
         } else {
             drawChars(dc, cx);
         }
@@ -364,62 +440,68 @@ class CreateNoteView extends WatchUi.View {
         UiKit.text(dc, textL, textY, font, prefix + shown + cursorStr, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
     }
 
-    //! Step 1: 4x2 group grid (labels = the characters) + utility keys.
-    //! The old prompt band is gone — its vertical space went to the keys.
+    //! Step 1: 3x2 letter-group grid (labels = the characters) + utility
+    //! keys. Digits were removed from the grid (they live only on the
+    //! numeric keypad); the freed row was distributed equally across the
+    //! remaining groups — 3 rows of taller keys filling the same band, so
+    //! the utility bar and the margin circles keep their positions.
+    //!
+    //! Keys are rounded rectangles (card radius, NOT full stadium pills):
+    //! a stadium's widest point bulges at mid-height — exactly where the
+    //! margin circles sit — and its needed end-padding pushed the "123"
+    //! toggle out of the bezel. The rectangle's straight edges keep the
+    //! key column slim (label + 30) and the toggle comfortably inside.
     private function drawGroups(dc, cx) as Void {
         var labelFont = Graphics.FONT_XTINY;
-        var pillH = 52;
-        var gap = 4;
+        var keyH = 70;
+        var gap = 5;
         var top = 132;
-        var colGap = 14;
 
-        // Uniform key width: the font isn't monospace and the groups have
-        // different character counts, so measure the widest label and use
-        // one width for all eight keys. The bottom row has the least chord
-        // room, so it sets the cap; keys stay mirrored around the centre
-        // (equal outer margins, fixed centre gap), characters centred.
-        var maxLabelW = 0;
-        for (var g = 0; g < KeyGroups.size(); g++) {
-            var w = dc.getTextWidthInPixels(KeyGroups.label(g), labelFont);
-            if (w > maxLabelW) {
-                maxLabelW = w;
-            }
-        }
-        var keyW = maxLabelW + 44;
-        if (keyW > 170) {
-            keyW = 170;
-        }
-        var bottomCenter = top + 3 * (pillH + gap) + pillH / 2;
-        var minAvail = UiKit.availW(dc, bottomCenter, 10) - colGap;
+        // Width is fixed by keypad parity, not derived from the labels:
+        // both grids span the same 220px, so the margin circles never move
+        // between modes. XTINY is the smallest font on the device and the
+        // widest label ("QWERT", 80px) still clears the straight side
+        // edges with ~11px margins (the text band sits between the corner
+        // radii). The bottom row has the least chord room, so it sets the
+        // cap; keys stay mirrored around the centre.
+        var keyW = (GROUP_ROW_W - KEY_COL_GAP) / 2;
+        var bottomCenter = top + 2 * (keyH + gap) + keyH / 2;
+        var minAvail = UiKit.availW(dc, bottomCenter, 10) - KEY_COL_GAP;
         if (keyW * 2 > minAvail) {
             keyW = minAvail / 2;
         }
 
         for (var g = 0; g < KeyGroups.size(); g++) {
-            var row = (g >= 6) ? 3 : (g >= 4) ? 2 : (g >= 2) ? 1 : 0;
+            var row = g / 2;
             var col = g % 2;
-            var y = top + row * (pillH + gap);
-            var x = (col == 0) ? cx - keyW - colGap / 2 : cx + colGap / 2;
-            var sel = (mCursor == g + 1);  // groups occupy cursor stops 1..8
+            var y = top + row * (keyH + gap);
+            var x = (col == 0) ? cx - keyW - KEY_COL_GAP / 2 : cx + KEY_COL_GAP / 2;
+            var sel = (mCursor == g + 1);  // groups occupy cursor stops 1..6
             var fill = sel ? Palette.CARD_HI : Palette.CARD;
-            // Focus is the only color on the screen; resting pills are gray.
+            // Focus is the only color on the screen; resting keys are gray.
             var border = sel ? Palette.CYAN : Palette.BORDER;
             if (sel) {
-                UiKit.glowPill(dc, x, y, keyW, pillH, fill, border, Palette.CYAN_GLOW);
+                UiKit.glowCard(dc, x, y, keyW, keyH, fill, border, Palette.CYAN_GLOW);
             } else {
-                UiKit.pill(dc, x, y, keyW, pillH, fill, border);
+                UiKit.card(dc, x, y, keyW, keyH, fill, border);
             }
-            UiKit.textCentered(dc, x + keyW / 2, UiKit.labelY(y, pillH, dc, labelFont), labelFont, KeyGroups.label(g), Palette.TEXT);
-            addHit(x, y, keyW, pillH, :group, g);
+            UiKit.textCentered(dc, x + keyW / 2, UiKit.labelY(y, keyH, dc, labelFont), labelFont, KeyGroups.label(g), Palette.TEXT);
+            addHit(x, y, keyW, keyH, :group, g);
         }
 
-        // EXPERIMENTAL: back-to-list circle floating in the left margin
-        // beside the grid — centred on the grid's vertical middle, in the
-        // gap between the chord edge and the first key column. Scrappy
-        // placement test; revert by deleting this block (and the
-        // :back_list branch in doAction).
-        var gridCy = top + (4 * (pillH + gap) - gap) / 2;
-        var keyL = cx - keyW - colGap / 2;
+        var gridCy = top + (3 * (keyH + gap) - gap) / 2;
+        drawBackCircle(dc, cx, gridCy, cx - keyW - KEY_COL_GAP / 2);
+        drawModeToggle(dc, cx, gridCy, cx + keyW + KEY_COL_GAP / 2);
+
+        drawUtilityBar(dc, cx);
+    }
+
+    //! EXPERIMENTAL: back-to-list circle floating in the left margin beside
+    //! the grid — centred on the grid's vertical middle, in the gap between
+    //! the chord edge and the first key column. Scrappy placement test;
+    //! revert by deleting this helper (and the :back_list branch in
+    //! doAction). Shared by the letter grid and the numeric keypad.
+    private function drawBackCircle(dc, cx, gridCy, keyL) as Void {
         var edgeX = cx - UiKit.chordHalf(dc, gridCy);
         var bD = 52;
         var bCx = (edgeX + keyL) / 2;
@@ -427,12 +509,99 @@ class CreateNoteView extends WatchUi.View {
         if (bCx + bD / 2 > keyL - 4) {
             bCx = keyL - 4 - bD / 2;  // keep clear of the key column
         }
+        var minCx = cx - UiKit.chordHalf(dc, bCy) + bD / 2 + 2;
+        if (bCx < minCx) {
+            bCx = minCx;  // never cross the bezel chord
+        }
         dc.setFill(UiKit.opaque(Palette.CARD));
         dc.setStroke(UiKit.opaque(Palette.BORDER));
         dc.fillCircle(bCx, bCy, bD / 2);
         dc.drawCircle(bCx, bCy, bD / 2);
         UiKit.backArrowIcon(dc, bCx, bCy, 22, Palette.TEXT);
         addHit(bCx - bD / 2, bCy - bD / 2, bD, bD, :back_list, 0);
+    }
+
+    //! Right-margin input-mode toggle, mirror of the back circle: "123"
+    //! while the letter groups show, "ABC" while the keypad shows. One
+    //! fixed circle for both modes (sized by the wider "ABC" label, an
+    //! XTINY ~56px) so the button never changes when toggling — only its
+    //! label does. Clamped first to keep clear of the key column, then
+    //! hard-clamped to the bezel chord so it can never bleed off the
+    //! watch edge. The cyan ring marks the button focus.
+    private function drawModeToggle(dc, cx, gridCy, keyR) as Void {
+        var toNum = (mStep == STEP_GROUPS);
+        var font = Graphics.FONT_XTINY;
+        var label = UiKit.str(toNum ? Rez.Strings.KbNum : Rez.Strings.KbAlpha);
+        var d = dc.getTextWidthInPixels(UiKit.str(Rez.Strings.KbAlpha), font) + 12;
+        var edgeX = cx + UiKit.chordHalf(dc, gridCy);
+        var tCx = (edgeX + keyR) / 2;
+        var tCy = gridCy;
+        if (tCx - d / 2 < keyR + 4) {
+            tCx = keyR + 4 + d / 2;  // keep clear of the key column
+        }
+        var maxCx = cx + UiKit.chordHalf(dc, tCy) - d / 2 - 2;
+        if (tCx > maxCx) {
+            tCx = maxCx;  // never cross the bezel chord
+        }
+        var sel = (mCursor == (toNum ? CTRL_NUM : NUM_CTRL_ABC));
+        if (sel) {
+            dc.setFill(UiKit.opaque(Palette.CYAN_GLOW));
+            dc.fillCircle(tCx, tCy, d / 2 + 3);
+        }
+        dc.setFill(UiKit.opaque(sel ? Palette.CARD_HI : Palette.CARD));
+        dc.setStroke(UiKit.opaque(sel ? Palette.CYAN : Palette.BORDER));
+        dc.fillCircle(tCx, tCy, d / 2);
+        dc.drawCircle(tCx, tCy, d / 2);
+        UiKit.text(dc, tCx, tCy - dc.getFontHeight(font) / 2, font, label,
+            Graphics.TEXT_JUSTIFY_CENTER, sel ? Palette.CYAN : Palette.TEXT);
+        addHit(tCx - d / 2, tCy - d / 2, d, d, :toggle_mode, 0);
+    }
+
+    //! Numeric keypad: a 4x3 dialpad (1-9 / 0 . -), one tap per character
+    //! for number-heavy notes like phone numbers. Same vertical rhythm and
+    //! utility bar as the letter grid; keys are rounded rectangles (like
+    //! the letter keys) and narrower than the groups' (single digits need
+    //! less room) so the wide "ABC" toggle circle fits the right margin
+    //! without touching the bezel.
+    private function drawNumPad(dc, cx) as Void {
+        var font = Graphics.FONT_TINY;
+        var keyH = 52;
+        var gap = 4;
+        var top = 132;
+        var cols = NumPad.COLS;
+
+        // Keypad key width — the anchor of the shared editor geometry:
+        // the letter grid's total row width is derived from this (see
+        // GROUP_ROW_W), keeping both grids the same width. Still capped
+        // by the bottom row's chord.
+        var keyW = KEYPAD_KEY_W;
+        var bottomCenter = top + 3 * (keyH + gap) + keyH / 2;
+        var minAvail = UiKit.availW(dc, bottomCenter, 10) - (cols - 1) * KEY_COL_GAP;
+        if (keyW * cols > minAvail) {
+            keyW = minAvail / cols;
+        }
+        var rowW = cols * keyW + (cols - 1) * KEY_COL_GAP;
+
+        for (var i = 0; i < NumPad.size(); i++) {
+            var row = i / cols;
+            var col = i % cols;
+            var y = top + row * (keyH + gap);
+            var x = cx - rowW / 2 + col * (keyW + KEY_COL_GAP);
+            var sel = (mCursor == i + 1);  // keys occupy stops 1..12
+            var fill = sel ? Palette.CARD_HI : Palette.CARD;
+            var border = sel ? Palette.CYAN : Palette.BORDER;
+            if (sel) {
+                UiKit.glowCard(dc, x, y, keyW, keyH, fill, border, Palette.CYAN_GLOW);
+            } else {
+                UiKit.card(dc, x, y, keyW, keyH, fill, border);
+            }
+            UiKit.textCentered(dc, x + keyW / 2, UiKit.labelY(y, keyH, dc, font), font, NumPad.label(i), Palette.TEXT);
+            addHit(x, y, keyW, keyH, :num_key, i);
+        }
+
+        var gridCy = top + (4 * (keyH + gap) - gap) / 2;
+        drawBackCircle(dc, cx, gridCy, cx - rowW / 2);
+        drawModeToggle(dc, cx, gridCy, cx + rowW / 2);
 
         drawUtilityBar(dc, cx);
     }
@@ -448,7 +617,7 @@ class CreateNoteView extends WatchUi.View {
         var delX = cx - keyW - 6;
         var spaceX = cx + 6;
 
-        if (mCursor == CTRL_DEL) {
+        if (mCursor == delStop()) {
             UiKit.glowPill(dc, delX, y, keyW, pillH, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
         } else {
             UiKit.pill(dc, delX, y, keyW, pillH, Palette.CARD, Palette.BORDER);
@@ -456,7 +625,7 @@ class CreateNoteView extends WatchUi.View {
         UiKit.backspaceIcon(dc, delX + keyW / 2, cy, 26, Palette.TEXT);
         addHit(delX, y, keyW, pillH, :del, 0);
 
-        if (mCursor == CTRL_SPACE) {
+        if (mCursor == spaceStop()) {
             UiKit.glowPill(dc, spaceX, y, keyW, pillH, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
         } else {
             UiKit.pill(dc, spaceX, y, keyW, pillH, Palette.CARD, Palette.BORDER);
