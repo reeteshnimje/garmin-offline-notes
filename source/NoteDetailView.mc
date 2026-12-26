@@ -234,18 +234,25 @@ class NoteDetailView extends WatchUi.View {
         var rSafe = w / 2 - UiKit.BEZEL_INSET;
         var maxLines = (regionH - stampH - 16) / lineH;
         var cardW = UiKit.availW(dc, cardTop + regionH / 2, 12);
-        var lines = UiKit.wrapLines(dc, note.mText, bodyFont, cardW - 32);
-        if (lines.size() > maxLines) {
-            bodyFont = Graphics.FONT_XTINY;
-            bodyH = dc.getFontHeight(bodyFont);
-            lineH = bodyH + 8;
-            maxLines = (regionH - stampH - 16) / lineH;
-        }
+        var lines = null;
         var shown = 0;
         var cardH = 0;
         var cardY = cardTop;
         for (var pass = 0; pass < 4; pass++) {
             lines = UiKit.wrapLines(dc, note.mText, bodyFont, cardW - 32);
+            if (lines.size() > maxLines && bodyFont != Graphics.FONT_XTINY) {
+                // The (possibly narrowed) width wraps to more lines than
+                // the band holds in TINY — drop to XTINY (3-line pages)
+                // and re-wrap at the same width. This must live INSIDE
+                // the loop: a note that fits 2 TINY lines at the widest
+                // chord can wrap to 3 once the width is fitted to the
+                // circle, and the early probe missed that.
+                bodyFont = Graphics.FONT_XTINY;
+                bodyH = dc.getFontHeight(bodyFont);
+                lineH = bodyH + 8;
+                maxLines = (regionH - stampH - 16) / lineH;
+                lines = UiKit.wrapLines(dc, note.mText, bodyFont, cardW - 32);
+            }
             shown = (lines.size() > maxLines) ? maxLines : lines.size();
             mLineCount = lines.size();
             mShownLines = shown;

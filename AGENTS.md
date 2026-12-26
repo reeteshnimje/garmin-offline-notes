@@ -84,6 +84,22 @@ Most recent (edit + duplicate, all user-requested):
     125..148 (chevron-only tap zone 17 rows, ties on 142..148 go to the
     row — added first). Third card crops a bit more into the bezel —
     user explicitly okayed. NOT visually verified (user tests that).
+  - Rev 7 (user-reported: 2-line TINY note forced a scroll): the font
+    switch was probed ONCE before the fit loop, at the widest chord; the
+    loop then narrowed the width, the note wrapped to 3 TINY lines, and
+    no re-check happened → 3 lines crammed into a 2-line page. The
+    TINY→XTINY adaptation now lives INSIDE the fit loop (re-wrap at the
+    same width on switch; stale pre-loop probe deleted), so the decision
+    always uses the final fitted width.
+- Store prep (2.0.1): `AppVersion` string bumped 1.0.0 → 2.0.1 (the v3
+  manifest has NO version attribute; the store version is set on the
+  dashboard at upload). Manifest keeps all 15 products (user accepted the
+  unverified-device risk). Old 5 framed + 5 raw screenshots DELETED (old
+  UI); user hand-captured + framed a new 6-shot set with the new
+  `assets/frame-template-new.png` (kept alongside the old template +
+  json): listing-screen-1, view-2, group-3, type-4, discard-5,
+  delete-6 (1236x1700). Captions + checklist + release notes in
+  docs/store-listing.md. Release .iq built via scripts/package.sh.
 - Tests: 32/32 Run No Evil pass (5 new: updateNote overwrite, edit-save,
   copy-save + index bump, cursor cycle, START-default-still-deletes).
   NOT yet visually verified in the simulator (user tests that).
@@ -219,8 +235,6 @@ KEY=~/Documents/developer_key
 
 ## Ideas / next steps (user's backlog)
 
-- Store screenshots are STALE: `assets/raw/*.png` + `assets/screenshot-*.png`
-  show the old 8-group letter grid without keypad or margin circles —
-  refresh before the next store upload.
-- Lowercase mode, edit-existing-note, export via FIT/Comm, glance view.
-- Multi-device verification for the expanded manifest (fr165, venu3, …).
+- Multi-device verification for the expanded manifest (fr165, venu3, …)
+  — user knowingly ships unverified for the non-fr265 devices.
+- Lowercase mode, export via FIT/Comm, glance view.

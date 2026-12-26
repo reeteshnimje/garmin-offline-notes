@@ -12,11 +12,11 @@ Copy the fields below into the developer dashboard at
 
 ## Short description (one line)
 
-> Quick notes on your watch — create, read, edit, duplicate and delete, 100% offline.
+> Quick, easy to type notes on your watch. 100% offline.
 
 ## Full description
 
-> **Offline Notes turns your Forerunner 265 into a quick-capture notepad — no phone, no network, no account.**
+> **Offline Notes turn your watch into a quick-capture notepad. Offline only, no login needed.**
 >
 > Need to remember a pace target, a parking spot, a gift idea, or that thing
 > your coach said mid-run? Type it on the watch, find it later, delete it
@@ -54,7 +54,9 @@ Tools & Utilities (secondary: Lifestyle)
 
 ## Compatible devices
 
-Forerunner 265
+Forerunner 265, Forerunner 165 / 165 Music, Forerunner 965, Epix (Gen 2)
+and Epix Pro (42/47/51 mm), Marq (Gen 2) / Marq Aviator (Gen 2), D2 Mach 1 /
+Mach 2, Venu 3 / Venu 3S, Vivoactive 5.
 
 ## Permissions requested
 
@@ -72,16 +74,27 @@ or transmitted (fully offline note storage on the device).
 | Asset | Requirement | File |
 |---|---|---|
 | Store icon | Square, provided at multiple sizes | `assets/500x500icon.png`, `assets/128x128icon.png` |
-| Screenshots | 1–10, device-framed | `assets/screenshot-*.png` (framed from `assets/raw/*.png` via `scripts/frame_screenshot.py`) |
+| Screenshots | 1–10, device-framed | `assets/screenshot-{listing-screen-1,view-2,group-3,type-4,discard-5,delete-6}.png` (framed with `assets/frame-template-new.png`) |
 | App binary | Signed `.iq` package | produced by `./scripts/package.sh` → `bin/OfflineNotes.iq` |
 
-Suggested screenshot order and captions:
+Screenshot order and captions:
 
-1. **list** — "All your notes, one tap away."
-2. **create-step1** — "A keyboard designed for the round display."
-3. **create-step2** — "Two taps per letter, then back to the groups."
-4. **detail** — "Read it later — wrapped for the round screen."
-5. **confirm** — "Deleting asks first. No stray-tap casualties."
+1. **listing-screen-1** — "All your notes, one tap away."
+2. **view-2** — "Read it later — edit, duplicate or delete, right there."
+3. **group-3** — "A keyboard designed for the round display."
+4. **type-4** — "Two taps per letter, keys spaced like dice pips."
+5. **discard-5** — "Leaving with unsaved text? It asks first."
+6. **delete-6** — "Deleting asks first. No stray-tap casualties."
+
+## Release notes (2.0.1)
+
+- Edit a note in place, or duplicate it and tweak the copy (new pencil /
+  carbon-copy actions on the note screen).
+- Long notes fit the round display better: adaptive text size, safer card
+  width (no clipped corners), and unbroken text now wraps instead of
+  running off-screen.
+- Number keys moved to a one-tap phone keypad behind the `123` circle.
+- Letter keys spaced out (dice-pip layout) for fewer mis-taps.
 
 ## Pricing
 
@@ -93,8 +106,9 @@ Free.
 - [x] `developer_key` (`~/Documents/developer_key`) — same account key used to sign
 - [x] `./scripts/package.sh` produces `bin/OfflineNotes.iq` with no errors
 - [x] Store icon generated (500×500 + 128×128)
-- [ ] Capture 5 raw screenshots in the simulator → `assets/raw/`
-- [ ] Frame them: `python3 scripts/frame_screenshot.py assets/raw/*.png`
+- [x] Screenshots captured + framed (6, via `frame-template-new`)
 - [ ] Upload icon + framed screenshots with captions
 - [ ] Description, category, permissions (none), privacy statement filled in
+- [ ] Set version to 2.0.1 on the dashboard (the in-app `AppVersion`
+      string is already 2.0.1; the store version is set at upload)
 - [ ] Upload `bin/OfflineNotes.iq` and submit for review
