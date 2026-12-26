@@ -24,10 +24,11 @@ Copy the fields below into the developer dashboard at
 >
 > **A keyboard designed for a round AMOLED**
 > Writing on a 416×416 circle is different, so the keyboard is too: tap a
-> letter group (0–4, 5–9, Q–T, Y–P, A–G, H–L, Z–V, punctuation), then tap
-> the character. Two taps per letter, every control comfortably inside the
-> round bezel. A green ✓ saves from the text box itself, a live counter
-> tracks the 140-character limit, and holding DEL erases a whole word.
+> letter group (01234, 56789, QWERT, YUIOP, ASDFG, HJKL, ZXCV, BNM), then
+> tap the character. Two taps per letter, every control comfortably inside
+> the round bezel. A green floppy-disk button saves from the text box
+> itself, a live counter tracks the 140-character limit, and holding the
+> backspace key erases a whole word.
 >
 > **Built for quick capture**
 > • Notes list, newest first, with time stamps (Today / Yesterday / date)

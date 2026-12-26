@@ -26,15 +26,14 @@ class NotesListView extends WatchUi.View {
         mHits.add([x, y, w, h, action, param]);
     }
 
-    //! @return true when the tap landed on a control.
+    //! @return true when the tap landed on a control (or within TAP_SLOP
+    //! of one — finger contact patches exceed the painted bounds).
     function handleTap(x, y) as Boolean {
-        for (var i = 0; i < mHits.size(); i++) {
-            var r = mHits[i] as Array;
-            if (x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]) {
-                UiKit.dbg("LIST tap(" + x + "," + y + ") -> " + r[4] + " param=" + r[5]);
-                doAction(r[4], r[5]);
-                return true;
-            }
+        var hit = UiKit.hitTest(mHits, x, y);
+        if (hit != null) {
+            UiKit.dbg("LIST tap(" + x + "," + y + ") -> " + hit[4] + " param=" + hit[5]);
+            doAction(hit[4], hit[5]);
+            return true;
         }
         UiKit.dbg("LIST tap(" + x + "," + y + ") MISS n=" + mHits.size());
         return false;
@@ -201,16 +200,18 @@ class NotesListView extends WatchUi.View {
             pw = maxW;
         }
         var py = 70;
+        var x0 = cx - content / 2;
+        var cy = py + ph / 2;
         var focused = (mSelected < 0);
         if (focused) {
             UiKit.glowPill(dc, cx - pw / 2, py, pw, ph, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
+            UiKit.plusIcon(dc, x0 + 10, cy, 20, Palette.CYAN);
+            UiKit.text(dc, x0 + 30, UiKit.labelY(py, ph, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_LEFT, Palette.CYAN);
         } else {
-            UiKit.pill(dc, cx - pw / 2, py, pw, ph, Palette.CARD, Palette.CYAN);
+            UiKit.pill(dc, cx - pw / 2, py, pw, ph, Palette.CARD, Palette.BORDER);
+            UiKit.plusIcon(dc, x0 + 10, cy, 20, Palette.TEXT_DIM);
+            UiKit.text(dc, x0 + 30, UiKit.labelY(py, ph, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
         }
-        var x0 = cx - content / 2;
-        var cy = py + ph / 2;
-        UiKit.plusIcon(dc, x0 + 10, cy, 20, Palette.CYAN);
-        UiKit.text(dc, x0 + 30, UiKit.labelY(py, ph, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_LEFT, Palette.CYAN);
         addHit(cx - pw / 2, py, pw, ph, :new_note, 0);
     }
 
@@ -219,25 +220,24 @@ class NotesListView extends WatchUi.View {
         var textH = dc.getFontHeight(hFont);
         var rowTop = 132;
         var shown = 0;
+        // One uniform width for every row: proportional to the display
+        // instead of clamped per-row by the chord. A card whose bottom
+        // corners run under the bezel reads cleaner than a shrunken bottom
+        // row, and the text content stays well inside the glass.
+        var rw = 300 * dc.getWidth() / 416;
+        if (rw < 150) {
+            rw = 150;
+        }
         for (var r = 0; r < VISIBLE_ROWS; r++) {
             var idx = mTop + r;
             if (idx >= count) {
                 break;
             }
             var y = rowTop + r * (ROW_H + ROW_GAP);
-            // Width clamped by the chord near the row's bottom edge so the
-            // rounded corners stay on the circular glass.
-            var half = UiKit.chordHalfR(dc, y + ROW_H - 8, 200);
-            var rw = half * 2 - 12;
-            if (rw > 300) {
-                rw = 300;
-            }
-            if (rw < 150) {
-                rw = 150;
-            }
             var selected = (idx == mSelected);
             var fill = selected ? Palette.CARD_HI : Palette.CARD;
-            var border = selected ? Palette.BORDER_HI : Palette.BORDER;
+            // The selection is the only colored element on the screen.
+            var border = selected ? Palette.CYAN : Palette.BORDER;
             UiKit.card(dc, cx - rw / 2, y, rw, ROW_H, fill, border);
 
             var note = NoteStore.getNote(idx);
@@ -251,10 +251,19 @@ class NotesListView extends WatchUi.View {
             addHit(cx - rw / 2, y, rw, ROW_H, :open, idx);
             shown++;
         }
-        // Scroll affordance: chevron + tap zone (swiping also scrolls).
+        // Scroll affordances: chevrons + tap zones (swiping also scrolls).
+        // Up sits in the gap between the CTA and the first row (same
+        // overlap-the-edge pattern as the detail card); down hangs below
+        // the last row.
+        if (mTop > 0) {
+            var cyUp = rowTop - 2;
+            UiKit.chevron(dc, cx, cyUp, true);
+            addHit(cx - 45, cyUp - 12, 90, 24, :page_up, 0);
+        }
         if (mTop + shown < count) {
-            UiKit.chevron(dc, cx, 388, false);
-            addHit(cx - 45, 376, 90, 24, :page_down, 0);
+            var cyDown = dc.getHeight() - 28;
+            UiKit.chevron(dc, cx, cyDown, false);
+            addHit(cx - 45, cyDown - 12, 90, 24, :page_down, 0);
         }
     }
 
@@ -272,7 +281,8 @@ class NotesListView extends WatchUi.View {
         drawNewNoteCtaAt(dc, cx, 250);
     }
 
-    //! CTA at an arbitrary y (empty state places it mid-screen).
+    //! CTA at an arbitrary y (empty state places it mid-screen). It is the
+    //! only control on the empty screen, so it is always focused / colored.
     private function drawNewNoteCtaAt(dc, cx, py) as Void {
         var label = UiKit.str(Rez.Strings.BtnNewNote);
         var labelW = dc.getTextWidthInPixels(label, Graphics.FONT_XTINY);

@@ -1,13 +1,15 @@
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.Math;
 import Toybox.WatchUi;
 
 //! Note detail view (Read), measurement-driven for the round display: a
 //! card holding the note text (up to 3 lines at once — longer notes scroll
-//! with UP/DOWN or the chevron zones) plus "Saved: <stamp>", a red accent
-//! dot on the card border, a glowing "trash DELETE NOTE" capsule, and a
-//! "← Back to Notes" pill. Delete asks for quick confirmation (inline
-//! overlay — no accidental deletions) before removing the note.
+//! with UP/DOWN or the chevron zones) plus the save timestamp. The card is
+//! vertically centred on the screen and sized in two passes so it uses the
+//! widest chord the circle allows at its height. Two large icon buttons —
+//! back (arrow) and delete (trash) — sit below; delete asks for quick
+//! confirmation (inline overlay — no accidental deletions) first.
 class NoteDetailView extends WatchUi.View {
     static const MAX_LINES = 3;
 
@@ -29,14 +31,13 @@ class NoteDetailView extends WatchUi.View {
         mHits.add([x, y, w, h, action, param]);
     }
 
-    //! @return true when the tap landed on a control.
+    //! @return true when the tap landed on a control (or within TAP_SLOP
+    //! of one — finger contact patches exceed the painted bounds).
     function handleTap(x, y) as Boolean {
-        for (var i = 0; i < mHits.size(); i++) {
-            var r = mHits[i] as Array;
-            if (x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]) {
-                doAction(r[4], r[5]);
-                return true;
-            }
+        var hit = UiKit.hitTest(mHits, x, y);
+        if (hit != null) {
+            doAction(hit[4], hit[5]);
+            return true;
         }
         return false;
     }
@@ -131,23 +132,48 @@ class NoteDetailView extends WatchUi.View {
         UiKit.headerFit(dc, cx, 30, UiKit.str(Rez.Strings.DetailTitle), null, Palette.TEXT, false);
 
         var note = NoteStore.getNote(mIndex);
-        var stamp = Lang.format(UiKit.str(Rez.Strings.SavedFmt), [NoteStore.formatStamp(note.mTime)]);
+        var stamp = NoteStore.formatStamp(note.mTime);
 
         // Card: up to MAX_LINES wrapped TINY lines + stamp line (XTINY).
-        var cardW = 300;
-        var cardX = cx - cardW / 2;
-        var inner = cardW - 32;
+        // Sized in two passes: wrap at the widest chord to learn the
+        // height, then fit the width to the circle over the card's vertical
+        // span, so the card sits centred on screen and as wide as the round
+        // glass allows (re-wrap once, since the narrower width may add a
+        // line; the fit only shrinks, so this converges).
         var bodyFont = Graphics.FONT_TINY;
         var bodyH = dc.getFontHeight(bodyFont);
         var lineH = bodyH + 8;
         var stampFont = Graphics.FONT_XTINY;
         var stampH = dc.getFontHeight(stampFont);
-        var lines = UiKit.wrapLines(dc, note.mText, bodyFont, inner);
-        var shown = (lines.size() > MAX_LINES) ? MAX_LINES : lines.size();
-        mLineCount = lines.size();
-        mShownLines = shown;
-        var cardH = 10 + shown * lineH - 8 + 4 + stampH + 10;
-        var cardY = 70;
+        var maxW = UiKit.availW(dc, h / 2, 12);
+        var rSafe = w / 2 - UiKit.BEZEL_INSET;
+        var cardW = maxW;
+        var lines = null;
+        var shown = 0;
+        var cardH = 0;
+        for (var pass = 0; pass < 2; pass++) {
+            lines = UiKit.wrapLines(dc, note.mText, bodyFont, cardW - 32);
+            shown = (lines.size() > MAX_LINES) ? MAX_LINES : lines.size();
+            mLineCount = lines.size();
+            mShownLines = shown;
+            cardH = 10 + shown * lineH - 8 + 4 + stampH + 10;
+            var halfCh = cardH / 2;
+            var fitW = 150;
+            if (halfCh < rSafe) {
+                fitW = Math.round(2 * Math.sqrt(rSafe * rSafe - halfCh * halfCh) - 16);
+            }
+            if (fitW < cardW) {
+                cardW = fitW;
+            }
+            if (cardW < 150) {
+                cardW = 150;
+            }
+        }
+        var cardY = (h - cardH) / 2;
+        if (cardY < 68) {
+            cardY = 68;  // keep below the header on short screens
+        }
+        var cardX = cx - cardW / 2;
         UiKit.card(dc, cardX, cardY, cardW, cardH, Palette.CARD, Palette.BORDER);
         var tx = cardX + 16;
         var ty = cardY + 10;
@@ -157,9 +183,6 @@ class NoteDetailView extends WatchUi.View {
             ty += lineH;
         }
         UiKit.text(dc, tx, ty - 8 + 4, stampFont, stamp, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT_DIM);
-        // Red accent dot sitting on the top border of the card.
-        dc.setFill(UiKit.opaque(Palette.RED));
-        dc.fillCircle(cardX + cardW * 42 / 100, cardY, 5);
 
         // Scroll affordances inside/under the card when the note is long.
         var moreBelow = (mScroll + shown < lines.size());
@@ -168,38 +191,36 @@ class NoteDetailView extends WatchUi.View {
             addHit(cardX, cardY - 12, cardW, 14, :scroll_up, 0);
         }
         if (moreBelow) {
-            UiKit.chevron(dc, cx, cardY + cardH + 2, false);
+            UiKit.chevron(dc, cx, cardY + cardH + 6, false);
             addHit(cardX, cardY + cardH - 2, cardW, 14, :scroll_down, 0);
         }
 
-        // Glowing DELETE NOTE capsule with trash icon.
-        var dy = cardY + cardH + 14;
-        var delLabel = UiKit.str(Rez.Strings.BtnDelete);
-        var delW = dc.getTextWidthInPixels(delLabel, Graphics.FONT_XTINY);
-        var content = 22 + 10 + delW;
-        var ph = 42;
-        var pw = content + 28;
-        var maxW = UiKit.availW(dc, dy + ph / 2, 8);
-        if (pw > maxW) {
-            pw = maxW;
-        }
-        UiKit.glowPill(dc, cx - pw / 2, dy, pw, ph, Palette.CARD, Palette.RED, Palette.RED_GLOW);
-        var x0 = cx - content / 2;
-        var icy = dy + ph / 2;
-        UiKit.trashIcon(dc, x0 + 11, icy, 22, Palette.RED);
-        UiKit.text(dc, x0 + 32, UiKit.labelY(dy, ph, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, delLabel, Graphics.TEXT_JUSTIFY_LEFT, Palette.RED);
-        addHit(cx - pw / 2, dy, pw, ph, :delete, 0);
+        // Two large icon buttons below the card: back (neutral) and
+        // delete (red). Icons instead of words leave room for real
+        // touch targets; the gap keeps the destructive action apart
+        // from the navigation one. The cyan focus ring stays reserved
+        // for the YES / NO confirmation pills.
+        var d = 72;
+        var btnY = cardY + cardH + 18;  // clears the scroll-down chevron zone
+        var off = d / 2 + 14;           // button centers at cx ± 50
 
-        // "← Back to Notes" pill (label falls back to "Back" when tight).
-        var by = dy + ph + 8;
-        var bh = 42;
-        var backLabel = UiKit.str(Rez.Strings.BtnBackNotes);
-        var backContent = 14 + 5 + dc.getTextWidthInPixels(backLabel, Graphics.FONT_XTINY);
-        if (backContent + 24 > UiKit.availW(dc, by + bh / 2, 6)) {
-            backLabel = "Back";
-        }
-        var bw = UiKit.backPill(dc, cx, by, bh, backLabel);
-        addHit(cx - bw / 2, by, bw, bh, :back, 0);
+        // Back (left): neutral circle, arrow.
+        var backCy = btnY + d / 2;
+        dc.setFill(UiKit.opaque(Palette.CARD));
+        dc.setStroke(UiKit.opaque(Palette.BORDER));
+        dc.fillCircle(cx - off, backCy, d / 2);
+        dc.drawCircle(cx - off, backCy, d / 2);
+        UiKit.backArrowIcon(dc, cx - off, backCy, 26, Palette.TEXT);
+        addHit(cx - off - d / 2, btnY, d, d, :back, 0);
+
+        // Delete (right): red ring on a dark red fill, trash icon.
+        var delCy = btnY + d / 2;
+        dc.setFill(UiKit.opaque(Palette.RED_GLOW));
+        dc.setStroke(UiKit.opaque(Palette.RED));
+        dc.fillCircle(cx + off, delCy, d / 2);
+        dc.drawCircle(cx + off, delCy, d / 2);
+        UiKit.trashIcon(dc, cx + off, delCy, 26, Palette.RED);
+        addHit(cx + off - d / 2, btnY, d, d, :delete, 0);
     }
 
     //! Delete confirmation overlay: "Delete this note?" -> YES / NO.
@@ -240,13 +261,14 @@ class NoteDetailView extends WatchUi.View {
         var yesX = cx - total / 2;
         var noX = yesX + yesW + gap;
 
-        // Focused pill (button cursor) gets the cyan focus ring + glow.
+        // Focused pill (button cursor) gets the cyan focus ring + glow and
+        // is the only colored element; resting pills are neutral gray.
         if (mConfirmSel == 1) {
             UiKit.glowPill(dc, yesX, py, yesW, ph, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
         } else {
-            UiKit.pill(dc, yesX, py, yesW, ph, Palette.CARD_HI, Palette.RED);
+            UiKit.pill(dc, yesX, py, yesW, ph, Palette.CARD_HI, Palette.BORDER);
         }
-        UiKit.textCentered(dc, yesX + yesW / 2, UiKit.labelY(py, ph, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, yesLabel, Palette.RED);
+        UiKit.textCentered(dc, yesX + yesW / 2, UiKit.labelY(py, ph, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, yesLabel, mConfirmSel == 1 ? Palette.CYAN : Palette.TEXT);
         addHit(yesX, py, yesW, ph, :confirm_yes, 0);
 
         if (mConfirmSel == 0) {
@@ -254,7 +276,7 @@ class NoteDetailView extends WatchUi.View {
         } else {
             UiKit.pill(dc, noX, py, noW, ph, Palette.CARD, Palette.BORDER);
         }
-        UiKit.textCentered(dc, noX + noW / 2, UiKit.labelY(py, ph, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, noLabel, Palette.TEXT);
+        UiKit.textCentered(dc, noX + noW / 2, UiKit.labelY(py, ph, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, noLabel, mConfirmSel == 0 ? Palette.CYAN : Palette.TEXT);
         addHit(noX, py, noW, ph, :confirm_no, 0);
     }
 }

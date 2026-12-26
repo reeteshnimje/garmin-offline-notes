@@ -21,6 +21,9 @@ class UiKit {
     static const BEZEL_INSET = 18;
     //! Corner radius for card-style rounded rectangles.
     static const CARD_RADIUS = 14;
+    //! Touch tolerance (px) added around every hit rect: finger contact
+    //! patches are much larger than the control's painted bounds.
+    static const TAP_SLOP = 12;
 
     //! Temporary diagnostics (stdout via System.println in the simulator).
     //! Keep false for store/release builds.
@@ -70,12 +73,48 @@ class UiKit {
         return (half > 0) ? half * 2 : 0;
     }
 
+    //! Nearest-control hit test with TAP_SLOP tolerance. Each rect is
+    //! [x, y, w, h, action, param]; @return the best-matching rect or null
+    //! on a miss. Distance is measured to the rect's edge, so taps slightly
+    //! outside a control still land on it and overlapping expansions never
+    //! steal a tap that is inside another control.
+    static function hitTest(rects as Array, x as Number, y as Number) {
+        var best = null;
+        var bestD = -1;
+        for (var i = 0; i < rects.size(); i++) {
+            var r = rects[i] as Array;
+            var dx = 0;
+            if (x < r[0]) {
+                dx = r[0] - x;
+            } else if (x >= r[0] + r[2]) {
+                dx = x - (r[0] + r[2]) + 1;
+            }
+            var dy = 0;
+            if (y < r[1]) {
+                dy = r[1] - y;
+            } else if (y >= r[1] + r[3]) {
+                dy = y - (r[1] + r[3]) + 1;
+            }
+            var d = dx + dy;
+            if (d <= TAP_SLOP && (best == null || d < bestD)) {
+                best = r;
+                bestD = d;
+            }
+        }
+        return best;
+    }
+
     //! Palette colors are 24-bit RGB (0xRRGGBB) — the format setColor()
     //! expects. But the modern setFill()/setStroke() take 32-bit 0xAARRGGBB,
     //! so a raw 24-bit value reads as alpha 0x00 = fully transparent
     //! (fills silently paint nothing). Force full opacity for shape colors.
+    //!
+    //! GOTCHA: 0xFFFFFFFF is Graphics.COLOR_TRANSPARENT — opaque("pure
+    //! white") would produce the transparent sentinel and silently draw
+    //! NOTHING (the missing-icon bug). Nudge pure white to 0xFEFEFE;
+    //! indistinguishable on AMOLED.
     static function opaque(color) {
-        return 0xFF000000 | color;
+        return (color == 0xFFFFFF) ? 0xFFFEFEFE : (0xFF000000 | color);
     }
 
     //! Stadium pill: fill + border, fully rounded ends.
@@ -169,43 +208,6 @@ class UiKit {
         return fh;
     }
 
-    //! Centered prompt line, first candidate that fits the chord.
-    static function promptFit(dc, cx, y, candidates as Array, color) as Void {
-        var font = Graphics.FONT_XTINY;
-        var maxW = availW(dc, y + dc.getFontHeight(font), 8);
-        var chosen = null;
-        for (var i = 0; i < candidates.size(); i++) {
-            var c = candidates[i] as String;
-            if (dc.getTextWidthInPixels(c, font) <= maxW) {
-                chosen = c;
-                break;
-            }
-        }
-        if (chosen == null) {
-            chosen = candidates[candidates.size() - 1] as String;
-        }
-        textCentered(dc, cx, y, font, chosen, color);
-    }
-
-    //! Capsule "back" pill: left arrow + label, width from measured content,
-    //! clamped to the chord. Label should already be fit-selected by caller.
-    //! @return the pill width actually used (for the hit rect).
-    static function backPill(dc, cx, y, h, label) as Number {
-        var labelW = dc.getTextWidthInPixels(label, Graphics.FONT_XTINY);
-        var content = 14 + 5 + labelW;
-        var w = content + 24;
-        var maxW = availW(dc, y + h / 2, 6);
-        if (w > maxW) {
-            w = maxW;
-        }
-        pill(dc, cx - w / 2, y, w, h, Palette.CARD, Palette.BORDER);
-        var x0 = cx - content / 2;
-        var cy = y + h / 2;
-        leftArrow(dc, x0 + 7, cy, Palette.TEXT);
-        text(dc, x0 + 19, labelY(y, h, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
-        return w;
-    }
-
     // ------------------------------------------------------------------
     // Vector icons
     // ------------------------------------------------------------------
@@ -235,16 +237,6 @@ class UiKit {
         dc.setPenWidth(1);
     }
 
-    //! Vector checkmark — drawn with strokes so no font glyph is needed.
-    static function checkMark(dc, cx, cy, size, color) {
-        var a = size / 3;
-        dc.setStroke(opaque(color));
-        dc.setPenWidth(4);
-        dc.drawLine(cx - a, cy, cx - a / 3, cy + a);
-        dc.drawLine(cx - a / 3, cy + a, cx + a, cy - a);
-        dc.setPenWidth(1);
-    }
-
     //! Trash can (delete action).
     static function trashIcon(dc, cx, cy, size, color) {
         var w = size / 2;
@@ -259,32 +251,73 @@ class UiKit {
         dc.setPenWidth(1);
     }
 
-    //! Circle with an X (DEL utility button).
-    static function circleXIcon(dc, cx, cy, r, color) {
+    //! Spacebar glyph: a bar with its two ends turned up — an open-top
+    //! rectangle (the classic keyboard space key, not a capsule, which
+    //! reads like a cable/plug).
+    static function spaceBarIcon(dc, cx, cy, w, color) {
+        var half = w / 2;
+        var topY = cy - w / 5;
+        var botY = cy + w / 5;
         dc.setStroke(opaque(color));
         dc.setPenWidth(2);
-        dc.drawCircle(cx, cy, r);
-        var d = r * 45 / 100;
-        dc.drawLine(cx - d, cy - d, cx + d, cy + d);
-        dc.drawLine(cx - d, cy + d, cx + d, cy - d);
+        dc.drawLine(cx - half, topY, cx - half, botY);
+        dc.drawLine(cx + half, topY, cx + half, botY);
+        dc.drawLine(cx - half, botY, cx + half, botY);
         dc.setPenWidth(1);
     }
 
-    //! Spacebar glyph (SPACE utility button).
-    static function spaceBarIcon(dc, cx, cy, color) {
+    //! Backspace glyph: left-pointing key outline with an X inside.
+    static function backspaceIcon(dc, cx, cy, w, color) {
+        var h = w * 3 / 4;
+        var notch = w * 3 / 10;
+        var tipX = cx - w / 2;
+        var topY = cy - h / 2;
+        var botY = cy + h / 2;
+        var elbowX = tipX + notch;
+        var rightX = cx + w / 2;
         dc.setStroke(opaque(color));
         dc.setPenWidth(2);
-        dc.drawRoundedRectangle(cx - 8, cy - 2, 16, 5, 2);
+        dc.drawLine(tipX, cy, elbowX, topY);
+        dc.drawLine(elbowX, topY, rightX, topY);
+        dc.drawLine(rightX, topY, rightX, botY);
+        dc.drawLine(rightX, botY, elbowX, botY);
+        dc.drawLine(elbowX, botY, tipX, cy);
+        var d = w / 7;
+        var x = cx + w / 7;
+        dc.drawLine(x - d, cy - d, x + d, cy + d);
+        dc.drawLine(x + d, cy - d, x - d, cy + d);
         dc.setPenWidth(1);
     }
 
-    //! Left arrow: filled head + short shaft.
-    static function leftArrow(dc, cx, cy, color) {
-        dc.setStroke(opaque(color));
-        dc.setPenWidth(2);
-        dc.drawLine(cx + 5, cy, cx + 9, cy);
+    //! Floppy disk (save). Body + shutter window + label cutout, so it
+    //! reads at 20-24px without a bitmap resource.
+    static function floppyIcon(dc, cx, cy, s, color) {
+        var h = s + s / 8;
         dc.setFill(opaque(color));
-        dc.fillPolygon([[cx - 7, cy], [cx + 5, cy - 6], [cx + 5, cy + 6]]);
+        dc.fillRoundedRectangle(cx - s / 2, cy - h / 2, s, h, 3);
+        dc.setFill(opaque(Palette.BG));
+        // Shutter: hole near the top with the metal window on its right.
+        dc.fillRectangle(cx - s * 24 / 100, cy - h * 36 / 100, s * 48 / 100, h * 26 / 100);
+        dc.setFill(opaque(color));
+        dc.fillRectangle(cx + s * 6 / 100, cy - h * 36 / 100, s * 18 / 100, h * 26 / 100);
+        // Label: hole near the bottom.
+        dc.setFill(opaque(Palette.BG));
+        dc.fillRectangle(cx - s * 28 / 100, cy + h * 10 / 100, s * 56 / 100, h * 30 / 100);
+    }
+
+    //! Left arrow sized for large targets: filled head + thick shaft that
+    //! meets the head's base (no gap).
+    static function backArrowIcon(dc, cx, cy, s, color) {
+        dc.setStroke(opaque(color));
+        dc.setPenWidth(3);
+        var baseX = cx - s / 2 + s * 45 / 100;
+        dc.drawLine(baseX, cy, cx + s / 2, cy);
+        dc.setFill(opaque(color));
+        dc.fillPolygon([
+            [cx - s / 2, cy],
+            [baseX, cy - s * 35 / 100],
+            [baseX, cy + s * 35 / 100]
+        ]);
         dc.setPenWidth(1);
     }
 

@@ -11,24 +11,20 @@
 
     <!-- Create note -->
     <string id="CreateTitle">NEW NOTE</string>
-    <string id="CounterFmt"> $1$/$2$</string>
-    <string id="Tap1Prompt">TAP 1: CHOOSE GROUP</string>
-    <string id="Tap2Fmt">TAP 2: SELECT $1$ ($2$)</string>
-    <string id="BtnGroups">Back to Groups</string>
-    <string id="BtnSave">SAVE</string>
-    <string id="BtnSpace">SPACE</string>
-    <string id="BtnDel">DEL</string>
 
     <!-- Feedback -->
     <string id="MsgEmpty">Nothing to save yet</string>
     <string id="MsgMax">Max $1$ chars</string>
     <string id="MsgFull">Storage full</string>
 
+    <!-- Discard confirmation (editor) -->
+    <string id="DiscardTitle">Discard note?</string>
+    <string id="DiscardHint">Unsaved text will be lost</string>
+    <string id="BtnDiscard">DISCARD</string>
+    <string id="BtnKeep">KEEP</string>
+
     <!-- Note detail -->
     <string id="DetailTitle">NOTE DETAIL</string>
-    <string id="SavedFmt">Saved: $1$</string>
-    <string id="BtnDelete">DELETE NOTE</string>
-    <string id="BtnBackNotes">Back to Notes</string>
     <string id="ConfirmTitle">Delete this note?</string>
     <string id="BtnYes">YES</string>
     <string id="BtnNo">NO</string>

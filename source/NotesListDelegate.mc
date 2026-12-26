@@ -7,6 +7,11 @@ import Toybox.WatchUi;
 //!   BACK      — root view: default system behavior (exit prompt)
 //!   tap       — open a note / + New Note / scroll chevrons
 //!   swipe     — scroll the list
+//!
+//! NOTE: onSelect() is deliberately NOT implemented — on touch devices a
+//! screen tap is translated into the SELECT behavior before onTap() runs,
+//! so an onSelect() override would swallow every tap (see
+//! CreateNoteDelegate). Physical START arrives at onKey() as KEY_ENTER.
 class NotesListDelegate extends WatchUi.BehaviorDelegate {
     var mView as NotesListView;
 
@@ -15,10 +20,14 @@ class NotesListDelegate extends WatchUi.BehaviorDelegate {
         mView = view;
     }
 
-    //! START button.
-    function onSelect() as Boolean {
-        mView.selectAction();
-        return true;
+    //! START button (physical).
+    function onKey(evt as KeyEvent) as Boolean {
+        var key = evt.getKey();
+        if (key == WatchUi.KEY_ENTER || key == WatchUi.KEY_START) {
+            mView.selectAction();
+            return true;
+        }
+        return false;
     }
 
     //! UP button.
@@ -38,15 +47,23 @@ class NotesListDelegate extends WatchUi.BehaviorDelegate {
         return false;
     }
 
+    //! Tap: hit-test the painted controls. Always consumed so a miss can
+    //! never fall through to the system's SELECT fallback.
     function onTap(evt as ClickEvent) as Boolean {
         var c = evt.getCoordinates();
-        return mView.handleTap(c[0] as Number, c[1] as Number);
+        if (c != null && c.size() >= 2) {
+            mView.handleTap(c[0] as Number, c[1] as Number);
+        }
+        return true;
     }
 
     //! A hold must never fall through to SELECT — treat it as a tap.
     function onHold(evt as ClickEvent) as Boolean {
         var c = evt.getCoordinates();
-        return mView.handleHold(c[0] as Number, c[1] as Number);
+        if (c != null && c.size() >= 2) {
+            mView.handleHold(c[0] as Number, c[1] as Number);
+        }
+        return true;
     }
 
     function onSwipe(evt as SwipeEvent) as Boolean {

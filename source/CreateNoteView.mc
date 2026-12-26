@@ -6,16 +6,17 @@ import Toybox.WatchUi;
 //! Create view (Create): two-step text entry built for the circular display.
 //! All sizes are measurement-driven (fr265's smallest font is 34px tall).
 //!
-//!   Step 1 — "TAP 1: CHOOSE GROUP": 4x2 grid of accent-colored character
-//!            groups + DEL / SPACE utility bar. The green inline ✓ SAVE
-//!            button sits inside the right end of the text box card.
-//!   Step 2 — "TAP 2: SELECT LETTER (Q - T)": the expanded characters of the
-//!            active group as large pills (2/2/1 for five chars, 2/2 for
-//!            four, 3/3/3 for the symbol group); tapping a character appends
-//!            it and returns to step 1.
+//!   Step 1 — 4x2 grid of character groups (each label IS the group's
+//!            characters) + icon-only DEL / SPACE utility keys. The green
+//!            inline floppy SAVE sits inside the right end of the text box.
+//!   Step 2 — the expanded characters of the active group as large pills
+//!            (2/2/1 for five chars, 2/2 for four, 3/3/3 for the symbol
+//!            group); tapping a character appends it and returns to step 1.
 //!
 //! Both steps share the NEW NOTE header with a live character counter and
-//! the auto-scrolling text box with a blinking cursor.
+//! the auto-scrolling text box with a blinking cursor. No prompt lines:
+//! the keys themselves say what they do, and the freed bands go to the
+//! controls.
 class CreateNoteView extends WatchUi.View {
     static const MAX_CHARS = 140;
 
@@ -37,6 +38,8 @@ class CreateNoteView extends WatchUi.View {
     var mText = "";
     var mCursorOn = true;
     var mFeedback = null;
+    var mConfirming = false;  // discard confirmation overlay
+    var mConfirmSel = 0;      // 0 = KEEP (safe default), 1 = DISCARD
     var mHits as Array = [];  // hit-test rects refreshed every paint
     var mBlinkTimer = null;
     var mFeedbackTimer = null;
@@ -82,15 +85,14 @@ class CreateNoteView extends WatchUi.View {
         mHits.add([x, y, w, h, action, param]);
     }
 
-    //! @return true when the tap landed on a control.
+    //! @return true when the tap landed on a control (or within TAP_SLOP
+    //! of one — finger contact patches exceed the painted bounds).
     function handleTap(x, y) as Boolean {
-        for (var i = 0; i < mHits.size(); i++) {
-            var r = mHits[i] as Array;
-            if (x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]) {
-                UiKit.dbg("CREATE tap(" + x + "," + y + ") -> rect " + i + " action=" + r[4] + " param=" + r[5]);
-                doAction(r[4], r[5]);
-                return true;
-            }
+        var hit = UiKit.hitTest(mHits, x, y);
+        if (hit != null) {
+            UiKit.dbg("CREATE tap(" + x + "," + y + ") -> action=" + hit[4] + " param=" + hit[5]);
+            doAction(hit[4], hit[5]);
+            return true;
         }
         UiKit.dbg("CREATE tap(" + x + "," + y + ") MISS n=" + mHits.size() + " step=" + mStep);
         return false;
@@ -99,18 +101,16 @@ class CreateNoteView extends WatchUi.View {
     //! Long-press support: holding DEL removes the last word. Holding any
     //! other control is forgiven and treated as a tap on it.
     function handleHold(x, y) as Boolean {
-        for (var i = 0; i < mHits.size(); i++) {
-            var r = mHits[i] as Array;
-            if (x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]) {
-                if (r[4] == :del) {
-                    doAction(:del_word, 0);
-                    return true;
-                }
-                doAction(r[4], r[5]);
-                return true;
-            }
+        var hit = UiKit.hitTest(mHits, x, y);
+        if (hit == null) {
+            return false;
         }
-        return false;
+        if (hit[4] == :del) {
+            doAction(:del_word, 0);
+            return true;
+        }
+        doAction(hit[4], hit[5]);
+        return true;
     }
 
     //! Actions shared by touch and physical buttons. Touch activations move
@@ -134,6 +134,15 @@ class CreateNoteView extends WatchUi.View {
             appendGroupChar(param);
         } else if (action == :groups) {
             backToGroups();
+        } else if (action == :back_list) {
+            requestBack();
+        } else if (action == :confirm_discard) {
+            // Abandon the draft (nothing was saved) and return to the list.
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+        } else if (action == :confirm_keep) {
+            mConfirming = false;
+            mCursorOn = true;
+            WatchUi.requestUpdate();
         } else if (action == :cursor) {
             moveCursor(param);
         }
@@ -141,6 +150,10 @@ class CreateNoteView extends WatchUi.View {
 
     //! START button: activate the control the button cursor is on.
     function selectFocused() as Void {
+        if (mConfirming) {
+            doAction((mConfirmSel == 1) ? :confirm_discard : :confirm_keep, 0);
+            return;
+        }
         if (mStep == STEP_GROUPS) {
             if (mCursor == CTRL_SAVE) {
                 save();
@@ -157,6 +170,12 @@ class CreateNoteView extends WatchUi.View {
     }
 
     function moveCursor(delta) as Void {
+        if (mConfirming) {
+            // UP / DOWN toggle the DISCARD / KEEP focus while confirming.
+            mConfirmSel = (mConfirmSel == 0) ? 1 : 0;
+            WatchUi.requestUpdate();
+            return;
+        }
         var size = (mStep == STEP_GROUPS) ? CTRL_COUNT : KeyGroups.chars(mGroup).size();
         if (size == 0) {
             return;
@@ -234,6 +253,19 @@ class CreateNoteView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
+    //! BACK intent (touch circle or hardware key): with text in the box,
+    //! confirm the discard first so a stray press can't lose a draft;
+    //! an empty box just returns to the list.
+    function requestBack() as Void {
+        if (UiKit.trim(mText).length() > 0) {
+            mConfirming = true;
+            mConfirmSel = 0;  // safe default: KEEP
+            WatchUi.requestUpdate();
+        } else {
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+        }
+    }
+
     //! Inline save (green check): rejects whitespace-only text, persists to
     //! NoteStore and pops back to the notes list.
     function save() as Void {
@@ -258,6 +290,11 @@ class CreateNoteView extends WatchUi.View {
         dc.setFill(UiKit.opaque(Palette.BG));
         dc.fillRectangle(0, 0, w, h);
 
+        if (mConfirming) {
+            drawDiscardConfirm(dc, cx);
+            return;
+        }
+
         drawEditorTop(dc, cx, mStep == STEP_GROUPS);
         if (mStep == STEP_GROUPS) {
             drawGroups(dc, cx);
@@ -274,22 +311,14 @@ class CreateNoteView extends WatchUi.View {
         }
     }
 
-    //! Shared top: header (NEW NOTE + live counter / feedback) and the text
-    //! box card with blinking cursor. The green inline ✓ SAVE button lives
+    //! Shared top: header (NEW NOTE / transient feedback) and the text
+    //! box card with blinking cursor. The green inline floppy SAVE lives
     //! inside the right end of the box (step 1 only, per the design).
     private function drawEditorTop(dc, cx, withSave as Boolean) as Void {
-        var counterStr = Lang.format(UiKit.str(Rez.Strings.CounterFmt), [mText.length(), MAX_CHARS]);
-        var counterColor = Palette.TEXT_DIM;
-        if (mText.length() >= MAX_CHARS) {
-            counterColor = Palette.RED;
-        } else if (mText.length() >= MAX_CHARS - 10) {
-            counterColor = Palette.AMBER;
-        }
-
         if (mFeedback != null) {
             UiKit.textCentered(dc, cx, 30, Graphics.FONT_XTINY, mFeedback, Palette.AMBER);
         } else {
-            UiKit.headerFit(dc, cx, 30, UiKit.str(Rez.Strings.CreateTitle), counterStr, counterColor, true);
+            UiKit.headerFit(dc, cx, 30, UiKit.str(Rez.Strings.CreateTitle), null, Palette.TEXT_DIM, true);
         }
 
         // Text box card (y 68..118).
@@ -301,14 +330,11 @@ class CreateNoteView extends WatchUi.View {
 
         var textR = boxX + boxW - 14;
         if (withSave) {
-            // Green inline save, sized from its content, inside the box.
-            // Focused (button cursor) = cyan focus ring + glow, like every
-            // other control in the app's selection language.
+            // Icon-only save (floppy) inside the box's right end — no
+            // label, so the note text keeps the room. Green marks the
+            // primary action; the cyan ring marks the button focus.
             var saveSel = (mCursor == CTRL_SAVE);
-            var saveLabel = UiKit.str(Rez.Strings.BtnSave);
-            var saveW = dc.getTextWidthInPixels(saveLabel, Graphics.FONT_XTINY);
-            var content = 12 + 4 + saveW;
-            var sw = content + 20;
+            var sw = 44;
             var sh = 42;
             var sx = boxX + boxW - sw - 6;
             var sy = boxY + (boxH - sh) / 2;
@@ -317,10 +343,7 @@ class CreateNoteView extends WatchUi.View {
             } else {
                 UiKit.pill(dc, sx, sy, sw, sh, Palette.GREEN_FILL, Palette.GREEN);
             }
-            var ux = sx + (sw - content) / 2;
-            var ucy = sy + sh / 2;
-            UiKit.checkMark(dc, ux + 6, ucy, 12, Palette.GREEN);
-            UiKit.text(dc, ux + 16, UiKit.labelY(sy, sh, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, saveLabel, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
+            UiKit.floppyIcon(dc, sx + sw / 2, sy + sh / 2, 20, Palette.GREEN);
             addHit(sx, sy, sw, sh, :save, 0);
             textR = sx - 8;
         }
@@ -341,124 +364,119 @@ class CreateNoteView extends WatchUi.View {
         UiKit.text(dc, textL, textY, font, prefix + shown + cursorStr, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
     }
 
-    //! Step 1: "TAP 1: CHOOSE GROUP", 4x2 accent grid, DEL / SPACE bar.
+    //! Step 1: 4x2 group grid (labels = the characters) + utility keys.
+    //! The old prompt band is gone — its vertical space went to the keys.
     private function drawGroups(dc, cx) as Void {
-        UiKit.promptFit(dc, cx, 122, [UiKit.str(Rez.Strings.Tap1Prompt)], Palette.CYAN);
-
         var labelFont = Graphics.FONT_XTINY;
-        var pillH = 44;
-        var gap = 3;
-        var top = 160;
+        var pillH = 52;
+        var gap = 4;
+        var top = 132;
         var colGap = 14;
+
+        // Uniform key width: the font isn't monospace and the groups have
+        // different character counts, so measure the widest label and use
+        // one width for all eight keys. The bottom row has the least chord
+        // room, so it sets the cap; keys stay mirrored around the centre
+        // (equal outer margins, fixed centre gap), characters centred.
+        var maxLabelW = 0;
+        for (var g = 0; g < KeyGroups.size(); g++) {
+            var w = dc.getTextWidthInPixels(KeyGroups.label(g), labelFont);
+            if (w > maxLabelW) {
+                maxLabelW = w;
+            }
+        }
+        var keyW = maxLabelW + 44;
+        if (keyW > 170) {
+            keyW = 170;
+        }
+        var bottomCenter = top + 3 * (pillH + gap) + pillH / 2;
+        var minAvail = UiKit.availW(dc, bottomCenter, 10) - colGap;
+        if (keyW * 2 > minAvail) {
+            keyW = minAvail / 2;
+        }
+
         for (var g = 0; g < KeyGroups.size(); g++) {
             var row = (g >= 6) ? 3 : (g >= 4) ? 2 : (g >= 2) ? 1 : 0;
             var col = g % 2;
             var y = top + row * (pillH + gap);
-            var center = y + pillH / 2;
-            var label = KeyGroups.label(g);
-            var labelW = dc.getTextWidthInPixels(label, labelFont);
-            var avail = UiKit.availW(dc, center, 10) - colGap;
-            var pw = labelW + 56;
-            if (pw > 170) {
-                pw = 170;
-            }
-            if (pw * 2 > avail) {
-                pw = avail / 2;
-            }
-            var x = (col == 0) ? cx - pw - colGap / 2 : cx + colGap / 2;
-            var accent = KeyGroups.rowAccent(row);
+            var x = (col == 0) ? cx - keyW - colGap / 2 : cx + colGap / 2;
             var sel = (mCursor == g + 1);  // groups occupy cursor stops 1..8
             var fill = sel ? Palette.CARD_HI : Palette.CARD;
-            var border = sel ? Palette.CYAN : accent;
+            // Focus is the only color on the screen; resting pills are gray.
+            var border = sel ? Palette.CYAN : Palette.BORDER;
             if (sel) {
-                UiKit.glowPill(dc, x, y, pw, pillH, fill, border, Palette.CYAN_GLOW);
+                UiKit.glowPill(dc, x, y, keyW, pillH, fill, border, Palette.CYAN_GLOW);
             } else {
-                UiKit.pill(dc, x, y, pw, pillH, fill, border);
+                UiKit.pill(dc, x, y, keyW, pillH, fill, border);
             }
-            UiKit.textCentered(dc, x + pw / 2, UiKit.labelY(y, pillH, dc, labelFont), labelFont, label, Palette.TEXT);
-            addHit(x, y, pw, pillH, :group, g);
+            UiKit.textCentered(dc, x + keyW / 2, UiKit.labelY(y, pillH, dc, labelFont), labelFont, KeyGroups.label(g), Palette.TEXT);
+            addHit(x, y, keyW, pillH, :group, g);
         }
+
+        // EXPERIMENTAL: back-to-list circle floating in the left margin
+        // beside the grid — centred on the grid's vertical middle, in the
+        // gap between the chord edge and the first key column. Scrappy
+        // placement test; revert by deleting this block (and the
+        // :back_list branch in doAction).
+        var gridCy = top + (4 * (pillH + gap) - gap) / 2;
+        var keyL = cx - keyW - colGap / 2;
+        var edgeX = cx - UiKit.chordHalf(dc, gridCy);
+        var bD = 52;
+        var bCx = (edgeX + keyL) / 2;
+        var bCy = gridCy;
+        if (bCx + bD / 2 > keyL - 4) {
+            bCx = keyL - 4 - bD / 2;  // keep clear of the key column
+        }
+        dc.setFill(UiKit.opaque(Palette.CARD));
+        dc.setStroke(UiKit.opaque(Palette.BORDER));
+        dc.fillCircle(bCx, bCy, bD / 2);
+        dc.drawCircle(bCx, bCy, bD / 2);
+        UiKit.backArrowIcon(dc, bCx, bCy, 22, Palette.TEXT);
+        addHit(bCx - bD / 2, bCy - bD / 2, bD, bD, :back_list, 0);
+
         drawUtilityBar(dc, cx);
     }
 
-    //! DEL / SPACE pills, width from measured content; icons dropped when
-    //! the pair would not fit the chord near the bottom of the circle.
+    //! DEL / SPACE utility keys: icon-only (backspace / spacebar glyphs),
+    //! sized like real keys so they're easy to hit at the bottom of the
+    //! circle where the chord narrows.
     private function drawUtilityBar(dc, cx) as Void {
-        var pillH = 38;
-        var y = 347;
-        var center = y + pillH / 2;
-        var avail = UiKit.availW(dc, center, 6) - 10;
-
-        var delLabel = UiKit.str(Rez.Strings.BtnDel);
-        var spaceLabel = UiKit.str(Rez.Strings.BtnSpace);
-        var delTextW = dc.getTextWidthInPixels(delLabel, Graphics.FONT_XTINY);
-        var spaceTextW = dc.getTextWidthInPixels(spaceLabel, Graphics.FONT_XTINY);
-
-        // With icons first; fall back to text-only pills.
-        var delContent = 16 + 5 + delTextW;
-        var spaceContent = spaceTextW + 5 + 16;
-        var useIcons = (delContent + 24 + spaceContent + 24) <= avail;
-        if (!useIcons) {
-            delContent = delTextW;
-            spaceContent = spaceTextW;
-        }
-        var delW = delContent + 24;
-        var spaceW = spaceContent + 24;
-        if (delW + spaceW > avail) {
-            var scale = avail * 1.0 / (delW + spaceW);
-            delW = (delW * scale) as Number;
-            spaceW = (spaceW * scale) as Number;
-        }
-        var delX = cx - delW - 5;
-        var spaceX = cx + 5;
+        var pillH = 40;
+        var keyW = 64;
+        var y = 356;
         var cy = y + pillH / 2;
+        var delX = cx - keyW - 6;
+        var spaceX = cx + 6;
 
         if (mCursor == CTRL_DEL) {
-            UiKit.glowPill(dc, delX, y, delW, pillH, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
+            UiKit.glowPill(dc, delX, y, keyW, pillH, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
         } else {
-            UiKit.pill(dc, delX, y, delW, pillH, Palette.CARD, Palette.BORDER);
+            UiKit.pill(dc, delX, y, keyW, pillH, Palette.CARD, Palette.BORDER);
         }
-        var dx0 = delX + (delW - delContent) / 2;
-        if (useIcons) {
-            UiKit.circleXIcon(dc, dx0 + 8, cy, 8, Palette.TEXT);
-            UiKit.text(dc, dx0 + 21, UiKit.labelY(y, pillH, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, delLabel, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
-        } else {
-            UiKit.textCentered(dc, delX + delW / 2, UiKit.labelY(y, pillH, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, delLabel, Palette.TEXT);
-        }
-        addHit(delX, y, delW, pillH, :del, 0);
+        UiKit.backspaceIcon(dc, delX + keyW / 2, cy, 26, Palette.TEXT);
+        addHit(delX, y, keyW, pillH, :del, 0);
 
         if (mCursor == CTRL_SPACE) {
-            UiKit.glowPill(dc, spaceX, y, spaceW, pillH, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
+            UiKit.glowPill(dc, spaceX, y, keyW, pillH, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
         } else {
-            UiKit.pill(dc, spaceX, y, spaceW, pillH, Palette.CARD, Palette.BORDER);
+            UiKit.pill(dc, spaceX, y, keyW, pillH, Palette.CARD, Palette.BORDER);
         }
-        var sx0 = spaceX + (spaceW - spaceContent) / 2;
-        if (useIcons) {
-            UiKit.text(dc, sx0, UiKit.labelY(y, pillH, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, spaceLabel, Graphics.TEXT_JUSTIFY_LEFT, Palette.TEXT);
-            UiKit.spaceBarIcon(dc, sx0 + spaceTextW + 13, cy, Palette.TEXT);
-        } else {
-            UiKit.textCentered(dc, spaceX + spaceW / 2, UiKit.labelY(y, pillH, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, spaceLabel, Palette.TEXT);
-        }
-        addHit(spaceX, y, spaceW, pillH, :space, 0);
+        UiKit.spaceBarIcon(dc, spaceX + keyW / 2, cy, 26, Palette.TEXT);
+        addHit(spaceX, y, keyW, pillH, :space, 0);
     }
 
-    //! Step 2: "TAP 2: SELECT ..." + expanded character pills.
+    //! Step 2: expanded character pills of the active group. No prompt
+    //! line — the pills are the group's characters, enlarged with the
+    //! space the prompt used to take.
     private function drawChars(dc, cx) as Void {
         var chars = KeyGroups.chars(mGroup) as Array;
         var n = chars.size();
-        var typeLabel = KeyGroups.typeLabel(mGroup);
-        var groupLabel = KeyGroups.label(mGroup);
-        UiKit.promptFit(dc, cx, 122, [
-            Lang.format(UiKit.str(Rez.Strings.Tap2Fmt), [typeLabel, groupLabel]),
-            "SELECT " + typeLabel + " (" + groupLabel + ")",
-            "SELECT (" + groupLabel + ")"
-        ], Palette.CYAN);
 
         var perRow = (n <= 5) ? 2 : 3;
         var rowCount = (n + perRow - 1) / perRow;
-        var pillH = 54;
-        var gap = 4;
-        var top = 160;
+        var pillH = 56;
+        var gap = 6;
+        var top = 140;
         var colGap = 12;
         var font = Graphics.FONT_TINY;
 
@@ -493,15 +511,66 @@ class CreateNoteView extends WatchUi.View {
             }
         }
 
-        // "← Back to Groups" pill (label falls back to "Groups" if tight).
-        var backY = 336;
-        var backH = 42;
-        var backLabel = UiKit.str(Rez.Strings.BtnGroups);
-        var fullW = 14 + 5 + dc.getTextWidthInPixels(backLabel, Graphics.FONT_XTINY) + 24;
-        if (fullW > UiKit.availW(dc, backY + backH / 2, 6)) {
-            backLabel = "Groups";
+        // Icon-only back button: the same circular arrow as the note
+        // detail screen, centred under the character pills.
+        var d = 64;
+        var backY = 330;
+        dc.setFill(UiKit.opaque(Palette.CARD));
+        dc.setStroke(UiKit.opaque(Palette.BORDER));
+        dc.fillCircle(cx, backY + d / 2, d / 2);
+        dc.drawCircle(cx, backY + d / 2, d / 2);
+        UiKit.backArrowIcon(dc, cx, backY + d / 2, 24, Palette.TEXT);
+        addHit(cx - d / 2, backY, d, d, :groups, 0);
+    }
+
+    //! Discard confirmation overlay: "Discard note?" -> DISCARD / KEEP.
+    //! Only reachable when the box has text; KEEP is the safe default
+    //! (button cursor + tap focus), mirroring the delete confirmation.
+    private function drawDiscardConfirm(dc, cx) as Void {
+        UiKit.textCentered(dc, cx, 96, Graphics.FONT_TINY, UiKit.str(Rez.Strings.DiscardTitle), Palette.TEXT);
+
+        var lines = UiKit.wrapLines(dc, UiKit.str(Rez.Strings.DiscardHint), Graphics.FONT_XTINY, UiKit.availW(dc, 148, 14));
+        var fh = dc.getFontHeight(Graphics.FONT_XTINY);
+        var y = 150;
+        for (var i = 0; i < lines.size(); i++) {
+            var line = lines[i] as String;
+            UiKit.textCentered(dc, cx, y, Graphics.FONT_XTINY, line, Palette.TEXT_DIM);
+            y += fh + 3;
         }
-        var backW = UiKit.backPill(dc, cx, backY, backH, backLabel);
-        addHit(cx - backW / 2, backY, backW, backH, :groups, 0);
+
+        // DISCARD / KEEP pills, width from measured labels, default focus
+        // on KEEP (the cyan ring marks it, as everywhere in the app).
+        var discardLabel = UiKit.str(Rez.Strings.BtnDiscard);
+        var keepLabel = UiKit.str(Rez.Strings.BtnKeep);
+        var discardW = dc.getTextWidthInPixels(discardLabel, Graphics.FONT_XTINY) + 40;
+        var keepW = dc.getTextWidthInPixels(keepLabel, Graphics.FONT_XTINY) + 40;
+        var ph = 46;
+        var py = 252;
+        var gap = 20;
+        var total = discardW + keepW + gap;
+        var avail = UiKit.availW(dc, py + ph / 2, 10);
+        if (total > avail) {
+            var scale = avail * 1.0 / total;
+            discardW = (discardW * scale) as Number;
+            keepW = (keepW * scale) as Number;
+        }
+        var discardX = cx - total / 2;
+        var keepX = discardX + discardW + gap;
+
+        if (mConfirmSel == 1) {
+            UiKit.glowPill(dc, discardX, py, discardW, ph, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
+        } else {
+            UiKit.pill(dc, discardX, py, discardW, ph, Palette.CARD, Palette.BORDER);
+        }
+        UiKit.textCentered(dc, discardX + discardW / 2, UiKit.labelY(py, ph, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, discardLabel, mConfirmSel == 1 ? Palette.CYAN : Palette.TEXT);
+        addHit(discardX, py, discardW, ph, :confirm_discard, 0);
+
+        if (mConfirmSel == 0) {
+            UiKit.glowPill(dc, keepX, py, keepW, ph, Palette.CARD_HI, Palette.CYAN, Palette.CYAN_GLOW);
+        } else {
+            UiKit.pill(dc, keepX, py, keepW, ph, Palette.CARD, Palette.BORDER);
+        }
+        UiKit.textCentered(dc, keepX + keepW / 2, UiKit.labelY(py, ph, dc, Graphics.FONT_XTINY), Graphics.FONT_XTINY, keepLabel, mConfirmSel == 0 ? Palette.CYAN : Palette.TEXT);
+        addHit(keepX, py, keepW, ph, :confirm_keep, 0);
     }
 }

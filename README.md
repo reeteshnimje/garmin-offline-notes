@@ -12,32 +12,34 @@ restarts — no phone, no network, no permissions.
 - **Notes List (Read)** — newest first, with snippet + timestamp, selection
   cursor, empty state with a prominent `+ New Note` action.
 - **Create Note** — two-tap circular keyboard:
-  - Step 1: a 4x2 grid of character groups
-    (`0-4` / `5-9` amber, `Q-T` / `Y-P` teal, `A-G` / `H-L` indigo,
-    `Z-V` / `B-.` violet) plus a bottom `DEL` / `SPACE` utility bar.
+  - Step 1: a 4x2 grid of character groups whose labels ARE the character
+    lists (`01234`, `56789`, `QWERT`, `YUIOP`, `ASDFG`, `HJKL`, `ZXCV`,
+    `BNM`) plus icon-only backspace / space utility keys.
   - Step 2: the expanded characters of the tapped group as large pills;
     tapping a character appends it and returns to step 1.
   - Live header with `NEW NOTE` + `n / 140` counter, auto-scrolling text box
-    with blinking cursor, and a **green inline save check (✓) attached to the
-    text box** (tap to save; empty notes are rejected with feedback).
-  - Holding `DEL` deletes the last word.
+    with blinking cursor, and a **green inline floppy-disk save button
+    attached to the text box** (tap to save; empty notes are rejected with
+    feedback).
+  - Holding the backspace key deletes the last word.
 - **Note Detail (Read)** — full text, word-wrapped inside the circular safe
-  area, plus `DELETE` with an inline `Delete this note? → YES / NO`
+  area, the save timestamp, and two large icon buttons — back (arrow) and
+  delete (trash) — with an inline `Delete this note? → YES / NO`
   confirmation so accidental taps never lose a note.
 - Full **touch + physical button** support:
 
 | Screen          | UP / DOWN            | START              | BACK                        | Touch                          |
 |-----------------|----------------------|--------------------|-----------------------------|--------------------------------|
 | Notes list      | move selection (top stop = `+ New Note`) | open selected / create | exit prompt | tap row to open, tap `+ New Note`, swipe / chevrons to scroll |
-| Create — step 1 | cycle SAVE → 8 groups → DEL → SPACE | activate focused control | back to list | tap group / DEL / SPACE / ✓ (hold DEL = delete word) |
-| Create — step 2 | cycle characters     | append + return to step 1 | back to step 1       | tap character / `← Groups`     |
-| Note detail     | scroll long notes (YES/NO focus while confirming) | open delete confirm / activate focused | back to list | tap `DELETE` / chevron zones   |
+| Create — step 1 | cycle SAVE → 8 groups → backspace → space | activate focused control | confirm discard if text (default KEEP) | tap group / backspace / space / save / back circle (hold backspace = delete word) |
+| Create — step 2 | cycle characters     | append + return to step 1 | back to step 1       | tap character / back arrow     |
+| Note detail     | scroll long notes (YES/NO focus while confirming) | open delete confirm / activate focused | back to list | tap back / delete / chevron zones   |
 | Delete confirm  | toggle YES / NO      | activate focused (default NO) | cancel           | tap YES / NO                   |
 
 Every control on every screen is reachable with the buttons alone —
 touch is never required. (One exception: deleting a whole word via the
-DEL long-press is touch-only; with buttons, press START on DEL
-repeatedly.)
+backspace key's long-press is touch-only; with buttons, press START on
+the backspace key repeatedly.)
 
 ## Project layout
 

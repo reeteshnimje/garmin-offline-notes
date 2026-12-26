@@ -217,6 +217,25 @@ class NoteTests {
     }
 
     (:test)
+    static function testBackDiscardGuard(logger as Logger) as Boolean {
+        var before = NoteStore.getCount();
+        var view = new CreateNoteView();
+        view.requestBack();  // empty box -> straight to the list
+        var ok = !view.mConfirming;
+        view.mText = "draft";
+        view.requestBack();  // text -> confirmation, safe default KEEP
+        ok = ok && view.mConfirming && view.mConfirmSel == 0;
+        view.doAction(:confirm_keep, 0);
+        ok = ok && !view.mConfirming && view.mText.equals("draft");
+        view.requestBack();  // into the confirmation again
+        view.moveCursor(1);  // UP/DOWN toggles the pill focus
+        ok = ok && view.mConfirmSel == 1;
+        view.selectFocused();  // DISCARD -> pops, nothing saved
+        ok = ok && NoteStore.getCount() == before;
+        return ok;
+    }
+
+    (:test)
     static function testButtonOpensFocusedGroup(logger as Logger) as Boolean {
         var view = new CreateNoteView();
         view.mCursor = 4;  // control 4 = group 3 ("Y - P")
